@@ -1,0 +1,1626 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>分数のかけ算・わり算 本質理解シミュレーター</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- 子供にも読みやすい丸ゴシックフォント -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;500;700;800&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'M PLUS Rounded 1c', sans-serif;
+      background-color: #f4f7fb;
+      color: #1e293b;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* 美しい縦書き分数コンポーネント */
+    .frac {
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      vertical-align: middle;
+      margin: 0 0.2em;
+      line-height: 1.05;
+      font-weight: 800;
+    }
+    .frac-num {
+      padding: 0 0.25em 0.1em;
+      border-bottom: 2.5px solid currentColor;
+      text-align: center;
+      min-width: 1.2em;
+    }
+    .frac-den {
+      padding: 0.12em 0.25em 0;
+      text-align: center;
+      min-width: 1.2em;
+    }
+    .frac-lg {
+      font-size: 1.45rem;
+    }
+    .frac-sm {
+      font-size: 0.95rem;
+    }
+    .frac-sm .frac-num {
+      border-bottom-width: 2px;
+    }
+
+    /* スムーズなアニメーション */
+    .fade-in {
+      animation: fadeIn 0.35s ease-out forwards;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .pop-in {
+      animation: popIn 0.3s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+    }
+    @keyframes popIn {
+      from { opacity: 0; transform: scale(0.88); }
+      to { opacity: 1; transform: scale(1); }
+    }
+
+    /* タップしやすい立体ボタン風 */
+    .btn-push {
+      transition: transform 0.1s ease, box-shadow 0.1s ease;
+    }
+    .btn-push:active {
+      transform: translateY(2px);
+    }
+
+    /* 紙吹雪用キャンバス */
+    #confetti-canvas {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 100;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- 紙吹雪エフェクト用 -->
+  <canvas id="confetti-canvas"></canvas>
+
+  <!-- ヘッダー -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
+    <div class="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5">
+        <div class="w-10 h-10 rounded-2xl bg-gradient-to-br from-indigo-500 to-sky-500 text-white flex items-center justify-center font-extrabold text-xl shadow-md">
+          分
+        </div>
+        <div>
+          <h1 class="text-base sm:text-xl font-extrabold text-slate-800 leading-tight">
+            ぶんすう なるほどラボ
+          </h1>
+          <p class="text-[11px] sm:text-xs text-slate-500 font-medium">
+            図をうごかして「かけ算・わり算のなぜ？」を発見しよう！
+          </p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <!-- 音ON/OFFトグル -->
+        <button id="sound-toggle" class="p-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 transition flex items-center gap-1.5 text-xs font-bold" title="効果音のオン・オフ">
+          <span id="sound-icon">🔊</span>
+          <span class="hidden sm:inline">おと ON</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- ナビゲーションタブ -->
+    <nav class="max-w-5xl mx-auto px-2 sm:px-4 pb-2">
+      <div class="grid grid-cols-4 gap-1.5 sm:gap-2 bg-slate-100 p-1.5 rounded-2xl">
+        <button onclick="switchTab('mul')" id="tab-mul" class="tab-btn py-2.5 px-1 sm:px-3 rounded-xl font-bold text-xs sm:text-sm transition flex flex-col sm:flex-row items-center justify-center gap-1">
+          <span class="text-base">🎨</span>
+          <span>かけ算のヒミツ</span>
+        </button>
+        <button onclick="switchTab('div')" id="tab-div" class="tab-btn py-2.5 px-1 sm:px-3 rounded-xl font-bold text-xs sm:text-sm transition flex flex-col sm:flex-row items-center justify-center gap-1">
+          <span class="text-base">🔄</span>
+          <span>わり算のヒミツ</span>
+        </button>
+        <button onclick="switchTab('quiz')" id="tab-quiz" class="tab-btn py-2.5 px-1 sm:px-3 rounded-xl font-bold text-xs sm:text-sm transition flex flex-col sm:flex-row items-center justify-center gap-1">
+          <span class="text-base">🧩</span>
+          <span>文章題チャレンジ</span>
+        </button>
+        <button onclick="switchTab('lab')" id="tab-lab" class="tab-btn py-2.5 px-1 sm:px-3 rounded-xl font-bold text-xs sm:text-sm transition flex flex-col sm:flex-row items-center justify-center gap-1">
+          <span class="text-base">🧪</span>
+          <span>じゆう実験室</span>
+        </button>
+      </div>
+    </nav>
+  </header>
+
+  <!-- メインコンテンツ -->
+  <main class="flex-1 max-w-5xl w-full mx-auto px-3 sm:px-4 py-5 space-y-6">
+
+    <!-- =========================================================
+         モード1：かけ算のヒミツ（面積図シミュレーター）
+    ========================================================== -->
+    <section id="panel-mul" class="tab-panel space-y-5 fade-in">
+      <!-- 問題ストーリーバナー -->
+      <div class="bg-white rounded-3xl p-4 sm:p-5 shadow-sm border border-slate-200">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-indigo-50 text-indigo-700 text-xs font-extrabold">
+            🎨 面積図（ペンキぬり）でわかる！
+          </span>
+          <span class="text-xs text-slate-500 font-bold">数字をかえて、マス目がどう変わるか見てみよう</span>
+        </div>
+        <p id="mul-story" class="text-base sm:text-lg font-bold text-slate-800 leading-relaxed">
+          <!-- JSで動的生成 -->
+        </p>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        <!-- 左：操作コントローラー＆数式 -->
+        <div class="lg:col-span-5 space-y-4">
+          <!-- 分数コントロールカード -->
+          <div class="bg-white rounded-3xl p-4 sm:p-5 shadow-sm border border-slate-200 space-y-4">
+            <div class="grid grid-cols-2 gap-3">
+              <!-- 1つ目の分数（青） -->
+              <div class="bg-sky-50 border-2 border-sky-200 rounded-2xl p-3 text-center">
+                <div class="text-xs font-extrabold text-sky-700 mb-2">1dLでぬれる面積</div>
+                <div class="flex items-center justify-center gap-2 mb-2">
+                  <button onclick="changeVal('mul', 'a', -1)" class="btn-push w-9 h-9 rounded-xl bg-white border border-sky-300 text-sky-700 font-extrabold text-lg shadow-sm hover:bg-sky-100">−</button>
+                  <span id="mul-a-disp" class="w-8 text-2xl font-extrabold text-sky-700">3</span>
+                  <button onclick="changeVal('mul', 'a', 1)" class="btn-push w-9 h-9 rounded-xl bg-white border border-sky-300 text-sky-700 font-extrabold text-lg shadow-sm hover:bg-sky-100">＋</button>
+                </div>
+                <div class="h-1 bg-sky-600 rounded-full mx-4 my-1.5"></div>
+                <div class="flex items-center justify-center gap-2 mt-2">
+                  <button onclick="changeVal('mul', 'b', -1)" class="btn-push w-9 h-9 rounded-xl bg-white border border-sky-300 text-sky-700 font-extrabold text-lg shadow-sm hover:bg-sky-100">−</button>
+                  <span id="mul-b-disp" class="w-8 text-2xl font-extrabold text-sky-700">4</span>
+                  <button onclick="changeVal('mul', 'b', 1)" class="btn-push w-9 h-9 rounded-xl bg-white border border-sky-300 text-sky-700 font-extrabold text-lg shadow-sm hover:bg-sky-100">＋</button>
+                </div>
+                <div class="text-[11px] text-sky-600 font-bold mt-2">たてに <span id="mul-b-txt">4</span>等分して <span id="mul-a-txt">3</span>こ</div>
+              </div>
+
+              <!-- 2つ目の分数（オレンジ） -->
+              <div class="bg-amber-50 border-2 border-amber-200 rounded-2xl p-3 text-center">
+                <div class="text-xs font-extrabold text-amber-700 mb-2">ペンキの量（dL）</div>
+                <div class="flex items-center justify-center gap-2 mb-2">
+                  <button onclick="changeVal('mul', 'c', -1)" class="btn-push w-9 h-9 rounded-xl bg-white border border-amber-300 text-amber-700 font-extrabold text-lg shadow-sm hover:bg-amber-100">−</button>
+                  <span id="mul-c-disp" class="w-8 text-2xl font-extrabold text-amber-700">2</span>
+                  <button onclick="changeVal('mul', 'c', 1)" class="btn-push w-9 h-9 rounded-xl bg-white border border-amber-300 text-amber-700 font-extrabold text-lg shadow-sm hover:bg-amber-100">＋</button>
+                </div>
+                <div class="h-1 bg-amber-600 rounded-full mx-4 my-1.5"></div>
+                <div class="flex items-center justify-center gap-2 mt-2">
+                  <button onclick="changeVal('mul', 'd', -1)" class="btn-push w-9 h-9 rounded-xl bg-white border border-amber-300 text-amber-700 font-extrabold text-lg shadow-sm hover:bg-amber-100">−</button>
+                  <span id="mul-d-disp" class="w-8 text-2xl font-extrabold text-amber-700">3</span>
+                  <button onclick="changeVal('mul', 'd', 1)" class="btn-push w-9 h-9 rounded-xl bg-white border border-amber-300 text-amber-700 font-extrabold text-lg shadow-sm hover:bg-amber-100">＋</button>
+                </div>
+                <div class="text-[11px] text-amber-600 font-bold mt-2">よこに <span id="mul-d-txt">3</span>等分して <span id="mul-c-txt">2</span>こ</div>
+              </div>
+            </div>
+
+            <!-- ステップ切り替えボタン -->
+            <div class="pt-1">
+              <div class="text-xs font-extrabold text-slate-500 mb-2">ステップごとに見てみよう：</div>
+              <div class="grid grid-cols-3 gap-2">
+                <button onclick="setMulStep(1)" id="mul-step-1" class="mul-step-btn btn-push py-2.5 px-2 rounded-xl text-xs font-extrabold border-2 transition">
+                  ① たてをぬる
+                </button>
+                <button onclick="setMulStep(2)" id="mul-step-2" class="mul-step-btn btn-push py-2.5 px-2 rounded-xl text-xs font-extrabold border-2 transition">
+                  ② よこに切る
+                </button>
+                <button onclick="setMulStep(3)" id="mul-step-3" class="mul-step-btn btn-push py-2.5 px-2 rounded-xl text-xs font-extrabold border-2 transition">
+                  ③ 重なりが答え！
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 計算のヒミツ解説カード -->
+          <div class="bg-gradient-to-br from-emerald-50 to-teal-50 rounded-3xl p-4 sm:p-5 border-2 border-emerald-200 shadow-sm">
+            <div class="text-xs font-extrabold text-emerald-700 mb-2">💡 式と図のつながり</div>
+            <div id="mul-equation-box" class="bg-white/90 rounded-2xl p-3.5 text-center text-slate-800 shadow-inner mb-3">
+              <!-- JSで分数式を描画 -->
+            </div>
+            <p id="mul-explain" class="text-sm font-bold text-emerald-900 leading-relaxed">
+              <!-- JSでステップごとの解説 -->
+            </p>
+          </div>
+        </div>
+
+        <!-- 右：SVG面積図キャンバス -->
+        <div class="lg:col-span-7 bg-white rounded-3xl p-4 sm:p-6 shadow-sm border border-slate-200 flex flex-col items-center">
+          <div class="w-full flex items-center justify-between mb-3">
+            <span class="text-sm font-extrabold text-slate-700">📐 1m² の正方形タイル</span>
+            <div class="flex items-center gap-3 text-xs font-bold">
+              <span class="flex items-center gap-1"><span class="w-3.5 h-3.5 rounded bg-sky-300 inline-block border border-sky-500"></span>1dL分</span>
+              <span class="flex items-center gap-1"><span class="w-3.5 h-3.5 rounded bg-emerald-400 inline-block border border-emerald-600"></span>重なった答え</span>
+            </div>
+          </div>
+          <div id="mul-svg-container" class="w-full max-w-[460px] aspect-square flex items-center justify-center">
+            <!-- SVG描画先 -->
+          </div>
+          <div id="mul-legend-note" class="mt-3 text-xs font-bold text-slate-500 text-center bg-slate-50 px-4 py-2 rounded-xl w-full">
+            太い黒枠がちょうど「1m²」の大きさだよ！
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         モード2：わり算のヒミツ（2つの意味シミュレーター）
+    ========================================================== -->
+    <section id="panel-div" class="tab-panel hidden space-y-5 fade-in">
+      <!-- サブモード切替 -->
+      <div class="bg-white rounded-3xl p-3 sm:p-4 shadow-sm border border-slate-200 flex flex-col gap-3">
+        <div class="text-sm font-extrabold text-slate-700">わり算のヒミツを、いろんな方法で体験しよう：</div>
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 w-full">
+          <button onclick="setDivMode('unit')" id="div-mode-unit" class="btn-push py-2.5 px-2.5 rounded-2xl text-xs font-extrabold border-2 transition">
+            🔄 ① 1あたりを求める<br><span class="text-[10px] font-medium opacity-80">ステップ図解</span>
+          </button>
+          <button onclick="setDivMode('measure')" id="div-mode-measure" class="btn-push py-2.5 px-2.5 rounded-2xl text-xs font-extrabold border-2 transition">
+            🥤 ② いくつ分を求める<br><span class="text-[10px] font-medium opacity-80">割ると大きくなる!</span>
+          </button>
+          <button onclick="setDivMode('scissors')" id="div-mode-scissors" class="btn-push py-2.5 px-2.5 rounded-2xl text-xs font-extrabold border-2 transition">
+            ✂️ ③ ハサミ＆スタンプ<br><span class="text-[10px] font-medium opacity-80">切って増やす体験</span>
+          </button>
+          <button onclick="setDivMode('makeone')" id="div-mode-makeone" class="btn-push py-2.5 px-2.5 rounded-2xl text-xs font-extrabold border-2 transition">
+            ✨ ④ わる数を1に変身<br><span class="text-[10px] font-medium opacity-80">おそろい実験</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- ストーリーバナー -->
+      <div class="bg-white rounded-3xl p-4 sm:p-5 shadow-sm border border-slate-200">
+        <p id="div-story" class="text-base sm:text-lg font-bold text-slate-800 leading-relaxed"></p>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        <!-- 左：操作パネル -->
+        <div class="lg:col-span-5 space-y-4">
+          <div class="bg-white rounded-3xl p-4 sm:p-5 shadow-sm border border-slate-200 space-y-4">
+            <div class="grid grid-cols-2 gap-3">
+              <!-- わられる数（青） -->
+              <div class="bg-sky-50 border-2 border-sky-200 rounded-2xl p-3 text-center">
+                <div id="div-label-1" class="text-xs font-extrabold text-sky-700 mb-2">ぬれた面積（m²）</div>
+                <div class="flex items-center justify-center gap-2 mb-2">
+                  <button onclick="changeVal('div', 'a', -1)" class="btn-push w-9 h-9 rounded-xl bg-white border border-sky-300 text-sky-700 font-extrabold text-lg shadow-sm hover:bg-sky-100">−</button>
+                  <span id="div-a-disp" class="w-8 text-2xl font-extrabold text-sky-700">4</span>
+                  <button onclick="changeVal('div', 'a', 1)" class="btn-push w-9 h-9 rounded-xl bg-white border border-sky-300 text-sky-700 font-extrabold text-lg shadow-sm hover:bg-sky-100">＋</button>
+                </div>
+                <div class="h-1 bg-sky-600 rounded-full mx-4 my-1.5"></div>
+                <div class="flex items-center justify-center gap-2 mt-2">
+                  <button onclick="changeVal('div', 'b', -1)" class="btn-push w-9 h-9 rounded-xl bg-white border border-sky-300 text-sky-700 font-extrabold text-lg shadow-sm hover:bg-sky-100">−</button>
+                  <span id="div-b-disp" class="w-8 text-2xl font-extrabold text-sky-700">5</span>
+                  <button onclick="changeVal('div', 'b', 1)" class="btn-push w-9 h-9 rounded-xl bg-white border border-sky-300 text-sky-700 font-extrabold text-lg shadow-sm hover:bg-sky-100">＋</button>
+                </div>
+              </div>
+
+              <!-- わる数（オレンジ） -->
+              <div class="bg-amber-50 border-2 border-amber-200 rounded-2xl p-3 text-center">
+                <div id="div-label-2" class="text-xs font-extrabold text-amber-700 mb-2">使ったペンキ（dL）</div>
+                <div class="flex items-center justify-center gap-2 mb-2">
+                  <button onclick="changeVal('div', 'c', -1)" class="btn-push w-9 h-9 rounded-xl bg-white border border-amber-300 text-amber-700 font-extrabold text-lg shadow-sm hover:bg-amber-100">−</button>
+                  <span id="div-c-disp" class="w-8 text-2xl font-extrabold text-amber-700">2</span>
+                  <button onclick="changeVal('div', 'c', 1)" class="btn-push w-9 h-9 rounded-xl bg-white border border-amber-300 text-amber-700 font-extrabold text-lg shadow-sm hover:bg-amber-100">＋</button>
+                </div>
+                <div class="h-1 bg-amber-600 rounded-full mx-4 my-1.5"></div>
+                <div class="flex items-center justify-center gap-2 mt-2">
+                  <button onclick="changeVal('div', 'd', -1)" class="btn-push w-9 h-9 rounded-xl bg-white border border-amber-300 text-amber-700 font-extrabold text-lg shadow-sm hover:bg-amber-100">−</button>
+                  <span id="div-d-disp" class="w-8 text-2xl font-extrabold text-amber-700">3</span>
+                  <button onclick="changeVal('div', 'd', 1)" class="btn-push w-9 h-9 rounded-xl bg-white border border-amber-300 text-amber-700 font-extrabold text-lg shadow-sm hover:bg-amber-100">＋</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- ステップ操作エリア（モードに応じて内容変化） -->
+            <div id="div-step-controls" class="pt-1">
+              <!-- JSで生成 -->
+            </div>
+          </div>
+
+          <!-- わり算の納得カード -->
+          <div class="bg-gradient-to-br from-violet-50 to-indigo-50 rounded-3xl p-4 sm:p-5 border-2 border-indigo-200 shadow-sm">
+            <div class="text-xs font-extrabold text-indigo-700 mb-2">💡 なるほど！計算のしくみ</div>
+            <div id="div-equation-box" class="bg-white/90 rounded-2xl p-3.5 text-center text-slate-800 shadow-inner mb-3 overflow-x-auto">
+              <!-- JSで描画 -->
+            </div>
+            <p id="div-explain" class="text-sm font-bold text-indigo-950 leading-relaxed"></p>
+          </div>
+        </div>
+
+        <!-- 右：SVG図解エリア -->
+        <div class="lg:col-span-7 bg-white rounded-3xl p-4 sm:p-6 shadow-sm border border-slate-200 flex flex-col items-center">
+          <div class="w-full flex items-center justify-between mb-3">
+            <span id="div-viz-title" class="text-sm font-extrabold text-slate-700">📊 テープ図と数直線</span>
+          </div>
+          <div id="div-svg-container" class="w-full flex items-center justify-center min-h-[300px]">
+            <!-- SVG描画先 -->
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         モード3：文章題チャレンジ（混乱を防ぐ3ステップ）
+    ========================================================== -->
+    <section id="panel-quiz" class="tab-panel hidden space-y-5 fade-in">
+      <!-- 問題選択＆スコアバー -->
+      <div class="bg-white rounded-3xl p-4 shadow-sm border border-slate-200 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="text-xs font-extrabold text-slate-500">もんだい：</span>
+          <div id="quiz-selector" class="flex flex-wrap gap-1.5">
+            <!-- JSで問題番号ボタンを生成 -->
+          </div>
+        </div>
+        <div class="flex items-center gap-2 bg-amber-50 border border-amber-200 px-3.5 py-1.5 rounded-2xl">
+          <span class="text-lg">⭐</span>
+          <span class="text-xs font-extrabold text-amber-800">クリア：<span id="quiz-score">0</span> / <span id="quiz-total">8</span></span>
+        </div>
+      </div>
+
+      <!-- 問題本文＆関係図カード -->
+      <div class="bg-white rounded-3xl p-5 sm:p-6 shadow-sm border border-slate-200 space-y-5">
+        <div class="flex items-center gap-2">
+          <span id="quiz-level-badge" class="px-3 py-1 rounded-full text-xs font-extrabold bg-sky-100 text-sky-700">レベル1</span>
+          <span id="quiz-tag" class="text-xs font-bold text-slate-500"></span>
+        </div>
+
+        <p id="quiz-text" class="text-lg sm:text-xl font-extrabold text-slate-800 leading-relaxed"></p>
+
+        <!-- ステップ1：関係図（2重数直線）の視覚化 -->
+        <div class="bg-slate-50 rounded-2xl p-4 border border-slate-200">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-extrabold text-indigo-700">Step 1：図（数直線）で整理しよう！</span>
+            <span class="text-[11px] font-bold text-slate-500">「1あたり」と「求めたい場所（？）」を見てね</span>
+          </div>
+          <div id="quiz-diagram" class="w-full overflow-x-auto flex justify-center">
+            <!-- SVG 2重数直線 -->
+          </div>
+        </div>
+
+        <!-- ステップ2：式をえらぶ（かけ算 vs わり算） -->
+        <div id="quiz-step2-area" class="space-y-3 pt-2">
+          <div class="text-sm font-extrabold text-slate-700 flex items-center gap-2">
+            <span class="w-6 h-6 rounded-full bg-indigo-600 text-white text-xs flex items-center justify-center">2</span>
+            <span>「かけ算（×）」と「わり算（÷）」どっちの式になるかな？</span>
+          </div>
+          <div id="quiz-op-choices" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <!-- JSで選択肢を生成 -->
+          </div>
+          <div id="quiz-step2-feedback" class="hidden rounded-2xl p-3.5 text-sm font-bold"></div>
+        </div>
+
+        <!-- ステップ3：計算と約分 -->
+        <div id="quiz-step3-area" class="hidden space-y-4 pt-4 border-t border-slate-200 fade-in">
+          <div class="text-sm font-extrabold text-slate-700 flex items-center gap-2">
+            <span class="w-6 h-6 rounded-full bg-emerald-600 text-white text-xs flex items-center justify-center">3</span>
+            <span>計算して答えを入れよう！（約分できるときは約分してね）</span>
+          </div>
+
+          <!-- 途中式ガイド（わり算ならひっくり返す表示） -->
+          <div id="quiz-calc-guide" class="bg-indigo-50/70 border border-indigo-200 rounded-2xl p-3.5 text-sm font-bold text-indigo-900"></div>
+
+          <div class="flex flex-wrap items-center justify-center gap-4 bg-slate-50 p-4 rounded-2xl border border-slate-200">
+            <div id="quiz-selected-eq" class="text-lg font-extrabold text-slate-800"></div>
+            <span class="text-2xl font-extrabold text-slate-500">＝</span>
+
+            <!-- 分数入力ボックス -->
+            <div class="flex flex-col items-center">
+              <input id="quiz-ans-num" type="number" min="1" max="999" inputmode="numeric" placeholder="分子" class="w-20 h-12 text-center text-xl font-extrabold rounded-xl border-2 border-indigo-300 focus:border-indigo-600 focus:outline-none bg-white" />
+              <div class="w-24 h-1 bg-slate-800 rounded-full my-1.5"></div>
+              <input id="quiz-ans-den" type="number" min="1" max="999" inputmode="numeric" placeholder="分母" class="w-20 h-12 text-center text-xl font-extrabold rounded-xl border-2 border-indigo-300 focus:border-indigo-600 focus:outline-none bg-white" />
+            </div>
+            <span id="quiz-unit-label" class="text-base font-extrabold text-slate-700"></span>
+
+            <button onclick="checkQuizAnswer()" class="btn-push px-6 py-3.5 rounded-2xl bg-emerald-500 hover:bg-emerald-600 text-white font-extrabold text-base shadow-md">
+              こたえ合わせ！
+            </button>
+          </div>
+
+          <p class="text-[11px] text-center text-slate-500 font-bold">※答えが整数のときは、分母に「1」を入れてね（例：3 → 3/1）</p>
+
+          <!-- フィードバック表示 -->
+          <div id="quiz-step3-feedback" class="hidden rounded-2xl p-4 text-sm font-bold"></div>
+
+          <div id="quiz-next-wrap" class="hidden flex justify-end">
+            <button onclick="nextQuiz()" class="btn-push px-6 py-3 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold shadow-md">
+              つぎの問題へ ➔
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         モード4：じゆう実験室（宿題サポート・サンドボックス）
+    ========================================================== -->
+    <section id="panel-lab" class="tab-panel hidden space-y-5 fade-in">
+      <div class="bg-white rounded-3xl p-5 shadow-sm border border-slate-200 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-base sm:text-lg font-extrabold text-slate-800">🧪 じゆう実験室（宿題チェックにも！）</h2>
+            <p class="text-xs font-bold text-slate-500">好きな分数をいれて、「かけ算」と「わり算」のちがいや途中式（約分）をくらべてみよう</p>
+          </div>
+        </div>
+
+        <!-- 入力コントロール -->
+        <div class="flex flex-wrap items-center justify-center gap-3 sm:gap-5 bg-slate-50 p-4 rounded-2xl border border-slate-200">
+          <!-- 分数1 -->
+          <div class="flex flex-col items-center bg-sky-50 p-3 rounded-2xl border-2 border-sky-200">
+            <span class="text-[10px] font-extrabold text-sky-700 mb-1">はじめの数</span>
+            <input id="lab-a" type="number" min="1" max="20" value="3" oninput="renderLab()" class="w-16 h-10 text-center text-lg font-extrabold rounded-lg border border-sky-300 bg-white text-sky-800" />
+            <div class="w-16 h-1 bg-sky-700 rounded-full my-1.5"></div>
+            <input id="lab-b" type="number" min="1" max="20" value="4" oninput="renderLab()" class="w-16 h-10 text-center text-lg font-extrabold rounded-lg border border-sky-300 bg-white text-sky-800" />
+          </div>
+
+          <!-- 演算子切替 -->
+          <div class="flex flex-col gap-2">
+            <button onclick="setLabOp('mul')" id="lab-op-mul" class="btn-push w-14 h-12 rounded-2xl font-extrabold text-2xl border-2 transition">×</button>
+            <button onclick="setLabOp('div')" id="lab-op-div" class="btn-push w-14 h-12 rounded-2xl font-extrabold text-2xl border-2 transition">÷</button>
+          </div>
+
+          <!-- 分数2 -->
+          <div class="flex flex-col items-center bg-amber-50 p-3 rounded-2xl border-2 border-amber-200">
+            <span class="text-[10px] font-extrabold text-amber-700 mb-1">かける/わる数</span>
+            <input id="lab-c" type="number" min="1" max="20" value="2" oninput="renderLab()" class="w-16 h-10 text-center text-lg font-extrabold rounded-lg border border-amber-300 bg-white text-amber-800" />
+            <div class="w-16 h-1 bg-amber-700 rounded-full my-1.5"></div>
+            <input id="lab-d" type="number" min="1" max="20" value="5" oninput="renderLab()" class="w-16 h-10 text-center text-lg font-extrabold rounded-lg border border-amber-300 bg-white text-amber-800" />
+          </div>
+        </div>
+      </div>
+
+      <!-- 実験結果：計算ステップ＆図 -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        <!-- 計算ステップ＆約分ガイド -->
+        <div class="lg:col-span-5 bg-white rounded-3xl p-5 shadow-sm border border-slate-200 space-y-4">
+          <h3 class="text-sm font-extrabold text-slate-700">📝 計算ミスをふせぐ途中式ステップ</h3>
+          <div id="lab-steps" class="space-y-3">
+            <!-- JSで途中式と約分ガイドを描画 -->
+          </div>
+          <div id="lab-compare-note" class="bg-amber-50 border border-amber-200 rounded-2xl p-3.5 text-xs font-bold text-amber-900 leading-relaxed">
+            <!-- 元の数より大きくなったか小さくなったかの気づき -->
+          </div>
+        </div>
+
+        <!-- ビジュアル比較図 -->
+        <div class="lg:col-span-7 bg-white rounded-3xl p-5 shadow-sm border border-slate-200 space-y-3">
+          <h3 class="text-sm font-extrabold text-slate-700">👀 大きさのイメージ図</h3>
+          <div id="lab-svg-container" class="w-full flex items-center justify-center min-h-[260px]">
+            <!-- JSでSVG描画 -->
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- フッター -->
+  <footer class="text-center py-5 text-xs text-slate-400 font-medium">
+    ぶんすう なるほどラボ — 手を動かして「なぜ？」を「わかった！」に変えよう
+  </footer>
+
+  <!-- =========================================================
+       JavaScript ロジック
+  ========================================================== -->
+  <script>
+    // ==========================================
+    // 1. ユーティリティ関数（算数・分数・効果音）
+    // ==========================================
+    function gcd(x, y) {
+      x = Math.abs(x);
+      y = Math.abs(y);
+      while (y) {
+        let t = y;
+        y = x % y;
+        x = t;
+      }
+      return x || 1;
+    }
+
+    function lcm(x, y) {
+      return Math.abs(x * y) / gcd(x, y);
+    }
+
+    // 美しい縦書き分数HTMLを生成
+    function fracHTML(num, den, colorClass = '', sizeClass = '') {
+      if (den === 1) {
+        return `<span class="inline-block font-extrabold mx-1 ${colorClass} ${sizeClass === 'frac-lg' ? 'text-2xl' : ''}">${num}</span>`;
+      }
+      return `<span class="frac ${colorClass} ${sizeClass}"><span class="frac-num">${num}</span><span class="frac-den">${den}</span></span>`;
+    }
+
+    // 帯分数表記の補足HTML
+    function mixedHintHTML(num, den) {
+      const g = gcd(num, den);
+      const rn = num / g;
+      const rd = den / g;
+      if (rd === 1) return `（整数の ${rn}）`;
+      if (rn > rd) {
+        const whole = Math.floor(rn / rd);
+        const rem = rn % rd;
+        return `（帯分数だと ${whole}と${fracHTML(rem, rd, '', 'frac-sm')}）`;
+      }
+      return '';
+    }
+
+    // Web Audio API による優しい効果音（外部ファイル不要）
+    let soundEnabled = true;
+    let audioCtx = null;
+
+    function playTone(type = 'click') {
+      if (!soundEnabled) return;
+      try {
+        if (!audioCtx) {
+          audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+
+        const now = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+
+        if (type === 'click') {
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(520, now);
+          osc.frequency.exponentialRampToValueAtTime(680, now + 0.06);
+          gain.gain.setValueAtTime(0.08, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+          osc.start(now);
+          osc.stop(now + 0.08);
+        } else if (type === 'success') {
+          const notes = [523.25, 659.25, 783.99, 1046.5];
+          notes.forEach((freq, idx) => {
+            const o = audioCtx.createOscillator();
+            const g = audioCtx.createGain();
+            o.type = 'triangle';
+            o.connect(g);
+            g.connect(audioCtx.destination);
+            o.frequency.setValueAtTime(freq, now + idx * 0.08);
+            g.gain.setValueAtTime(0.12, now + idx * 0.08);
+            g.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.08 + 0.25);
+            o.start(now + idx * 0.08);
+            o.stop(now + idx * 0.08 + 0.26);
+          });
+        } else if (type === 'hint') {
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(360, now);
+          osc.frequency.exponentialRampToValueAtTime(300, now + 0.14);
+          gain.gain.setValueAtTime(0.08, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+          osc.start(now);
+          osc.stop(now + 0.16);
+        }
+      } catch (e) {
+        // 音声再生不可環境でも安全に無視
+      }
+    }
+
+    document.getElementById('sound-toggle').addEventListener('click', () => {
+      soundEnabled = !soundEnabled;
+      document.getElementById('sound-icon').textContent = soundEnabled ? '🔊' : '🔇';
+      const label = document.querySelector('#sound-toggle span:nth-child(2)');
+      if (label) label.textContent = soundEnabled ? 'おと ON' : 'おと OFF';
+      if (soundEnabled) playTone('click');
+    });
+
+    // 紙吹雪エフェクト
+    function fireConfetti() {
+      const canvas = document.getElementById('confetti-canvas');
+      const ctx = canvas.getContext('2d');
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+
+      const colors = ['#38bdf8', '#f59e0b', '#10b981', '#8b5cf6', '#f43f5e'];
+      const particles = Array.from({ length: 70 }, () => ({
+        x: Math.random() * canvas.width,
+        y: -20 - Math.random() * 100,
+        r: 5 + Math.random() * 6,
+        c: colors[Math.floor(Math.random() * colors.length)],
+        vx: (Math.random() - 0.5) * 4,
+        vy: 3 + Math.random() * 5,
+        rot: Math.random() * 360,
+        vrot: (Math.random() - 0.5) * 12
+      }));
+
+      let frames = 0;
+      function loop() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        particles.forEach(p => {
+          p.x += p.vx;
+          p.y += p.vy;
+          p.rot += p.vrot;
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.rotate((p.rot * Math.PI) / 180);
+          ctx.fillStyle = p.c;
+          ctx.fillRect(-p.r / 2, -p.r / 2, p.r, p.r * 0.6);
+          ctx.restore();
+        });
+        frames++;
+        if (frames < 95) {
+          requestAnimationFrame(loop);
+        } else {
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+        }
+      }
+      loop();
+    }
+
+    // ==========================================
+    // 2. タブ切り替え管理
+    // ==========================================
+    const tabs = ['mul', 'div', 'quiz', 'lab'];
+    function switchTab(target) {
+      playTone('click');
+      tabs.forEach(t => {
+        const panel = document.getElementById(`panel-${t}`);
+        const btn = document.getElementById(`tab-${t}`);
+        if (t === target) {
+          panel.classList.remove('hidden');
+          btn.className = 'tab-btn py-2.5 px-1 sm:px-3 rounded-xl font-extrabold text-xs sm:text-sm transition flex flex-col sm:flex-row items-center justify-center gap-1 bg-white text-indigo-700 shadow-sm';
+        } else {
+          panel.classList.add('hidden');
+          btn.className = 'tab-btn py-2.5 px-1 sm:px-3 rounded-xl font-bold text-xs sm:text-sm transition flex flex-col sm:flex-row items-center justify-center gap-1 text-slate-500 hover:text-slate-700';
+        }
+      });
+
+      if (target === 'mul') renderMul();
+      if (target === 'div') renderDiv();
+      if (target === 'quiz') renderQuiz();
+      if (target === 'lab') renderLab();
+    }
+
+    // ==========================================
+    // 3. モード1：かけ算のヒミツ（面積図）
+    // ==========================================
+    const state = {
+      mul: { a: 3, b: 4, c: 2, d: 3, step: 3 },
+      div: { mode: 'unit', a: 4, b: 5, c: 2, d: 3, step: 3, common: false, cutDone: false, stamps: 0, multN: 1, multD: 1 },
+      lab: { op: 'mul' }
+    };
+
+    function changeVal(mode, key, delta) {
+      playTone('click');
+      const s = state[mode];
+      let next = s[key] + delta;
+      // 範囲制限（扱いやすく、仮分数も試せる範囲）
+      if (key === 'b' || key === 'd') {
+        next = Math.max(2, Math.min(6, next));
+      } else {
+        // 分子は最大で分母の2倍（または8）まで許可して仮分数も体験可能に
+        const maxNum = (mode === 'mul') ? 8 : 6;
+        next = Math.max(1, Math.min(maxNum, next));
+      }
+      s[key] = next;
+      if (mode === 'mul') renderMul();
+      if (mode === 'div') {
+        s.cutDone = false;
+        s.stamps = 0;
+        s.multN = 1;
+        s.multD = 1;
+        renderDiv();
+      }
+    }
+
+    // ==========================================
+    // 4. モード2：わり算のヒミツ（2つの意味）
+    // ==========================================
+    function setDivMode(mode) {
+      playTone('click');
+      state.div.mode = mode;
+      state.div.cutDone = false;
+      state.div.stamps = 0;
+      state.div.multN = 1;
+      state.div.multD = 1;
+      if (mode === 'unit') {
+        state.div.a = 4; state.div.b = 5; state.div.c = 2; state.div.d = 3; state.div.step = 1;
+      } else if (mode === 'measure') {
+        state.div.a = 3; state.div.b = 4; state.div.c = 1; state.div.d = 4; state.div.common = false;
+      } else if (mode === 'scissors') {
+        state.div.a = 4; state.div.b = 5; state.div.c = 2; state.div.d = 3;
+      } else if (mode === 'makeone') {
+        state.div.a = 4; state.div.b = 5; state.div.c = 2; state.div.d = 3;
+      }
+      renderDiv();
+    }
+
+    function setDivStep(step) {
+      playTone('click');
+      state.div.step = step;
+      renderDiv();
+    }
+
+    function toggleDivCommon() {
+      playTone('click');
+      state.div.common = !state.div.common;
+      renderDiv();
+    }
+
+    // ③ ハサミ＆スタンプ実験の操作関数
+    function doScissorsCut() {
+      playTone('click');
+      state.div.cutDone = true;
+      state.div.stamps = 1;
+      renderDiv();
+    }
+
+    function doScissorsStamp() {
+      if (!state.div.cutDone) return;
+      if (state.div.stamps < state.div.d) {
+        state.div.stamps += 1;
+        if (state.div.stamps === state.div.d) {
+          playTone('success');
+          fireConfetti();
+        } else {
+          playTone('click');
+        }
+        renderDiv();
+      }
+    }
+
+    function resetScissors() {
+      playTone('click');
+      state.div.cutDone = false;
+      state.div.stamps = 0;
+      renderDiv();
+    }
+
+    // ④ わる数を1に変身！おそろい実験の操作関数
+    function changeMakeOneMult(part, delta) {
+      const s = state.div;
+      const prevMatch = (s.c * s.multN === s.d * s.multD);
+      s[part] = Math.max(1, Math.min(6, s[part] + delta));
+      const nowMatch = (s.c * s.multN === s.d * s.multD);
+      if (nowMatch && !prevMatch) {
+        playTone('success');
+        fireConfetti();
+      } else {
+        playTone('click');
+      }
+      renderDiv();
+    }
+
+    function renderDiv() {
+      const { mode, a, b, c, d, step, common, cutDone, stamps, multN, multD } = state.div;
+
+      // サブモードボタンの見た目
+      ['unit', 'measure', 'scissors', 'makeone'].forEach(m => {
+        const btn = document.getElementById(`div-mode-${m}`);
+        if (!btn) return;
+        if (mode === m) {
+          btn.className = 'btn-push py-2.5 px-2.5 rounded-2xl text-xs font-extrabold border-2 transition bg-indigo-600 border-indigo-600 text-white shadow-sm';
+        } else {
+          btn.className = 'btn-push py-2.5 px-2.5 rounded-2xl text-xs font-extrabold border-2 transition bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100';
+        }
+      });
+
+      document.getElementById('div-a-disp').textContent = a;
+      document.getElementById('div-b-disp').textContent = b;
+      document.getElementById('div-c-disp').textContent = c;
+      document.getElementById('div-d-disp').textContent = d;
+
+      const ansN = a * d;
+      const ansD = b * c;
+      const g = gcd(ansN, ansD);
+      const redN = ansN / g;
+      const redD = ansD / g;
+
+      if (mode === 'unit') {
+        // --- ① 1あたりを求める（ひっくり返す理由） ---
+        document.getElementById('div-label-1').textContent = 'ぬれた面積（m²）';
+        document.getElementById('div-label-2').textContent = '使ったペンキ（dL）';
+        document.getElementById('div-viz-title').textContent = '📊 1dLあたりを求めるステップ図';
+        document.getElementById('div-story').innerHTML =
+          `${fracHTML(c, d, 'text-amber-600')} dL のペンキで ${fracHTML(a, b, 'text-sky-600')} m² のかべがぬれました。<span class="underline decoration-indigo-400 decoration-2">1dL</span> では何 m² ぬれるかな？`;
+
+        // ステップボタン
+        document.getElementById('div-step-controls').innerHTML = `
+          <div class="text-xs font-extrabold text-slate-500 mb-2">ひっくり返す理由をステップで見よう：</div>
+          <div class="grid grid-cols-3 gap-2">
+            <button onclick="setDivStep(1)" class="btn-push py-2.5 px-2 rounded-xl text-xs font-extrabold border-2 transition ${step === 1 ? 'bg-indigo-600 border-indigo-600 text-white' : 'bg-slate-50 border-slate-200 text-slate-600'}">
+              ① まず ÷${c}<br><span class="text-[10px] font-medium">(1/${d} dL分)</span>
+            </button>
+            <button onclick="setDivStep(2)" class="btn-push py-2.5 px-2 rounded-xl text-xs font-extrabold border-2 transition ${step === 2 ? 'bg-indigo-600 border-indigo-600 text-white' : 'bg-slate-50 border-slate-200 text-slate-600'}">
+              ② つぎに ×${d}<br><span class="text-[10px] font-medium">(1 dL分にする)</span>
+            </button>
+            <button onclick="setDivStep(3)" class="btn-push py-2.5 px-2 rounded-xl text-xs font-extrabold border-2 transition ${step === 3 ? 'bg-indigo-600 border-indigo-600 text-white' : 'bg-slate-50 border-slate-200 text-slate-600'}">
+              ③ まとめ！<br><span class="text-[10px] font-medium">(ひっくり返す!)</span>
+            </button>
+          </div>
+        `;
+
+        // 式と解説
+        let eq = `${fracHTML(a, b, 'text-sky-600', 'frac-lg')} <span class="mx-1 font-extrabold">÷</span> ${fracHTML(c, d, 'text-amber-600', 'frac-lg')}`;
+        let exp = '';
+        if (step === 1) {
+          eq += ` <span class="mx-1 text-slate-400">➔ まず</span> ${fracHTML(a, b, 'text-sky-600')} ÷ <span class="text-amber-600 font-extrabold">${c}</span> ＝ ${fracHTML(a, b * c, 'text-indigo-700')}`;
+          exp = `いきなり 1dL を求めるのはむずかしいね。まずは分子の <span class="text-amber-700">${c}</span> でわって、<span class="underline">1/${d} dL あたり</span>の量（${fracHTML(a, b * c, 'text-indigo-700', 'frac-sm')} m²）を出そう！`;
+        } else if (step === 2) {
+          eq += ` <span class="mx-1">＝</span> ${fracHTML(a, b, 'text-sky-600')} ÷ <span class="text-amber-600 font-extrabold">${c}</span> × <span class="text-emerald-600 font-extrabold">${d}</span> ＝ ${fracHTML(ansN, ansD, 'text-emerald-600')}`;
+          exp = `1/${d} dL 分がわかったので、それを <span class="text-emerald-700">${d}倍</span> すれば、ちょうど ${d}/${d} ＝ <span class="underline">1dL 分</span>になるね！`;
+        } else {
+          eq += ` <span class="mx-1">＝</span> ${fracHTML(a, b, 'text-sky-600', 'frac-lg')} <span class="mx-1 font-extrabold text-emerald-600">×</span> ${fracHTML(d, c, 'text-emerald-600', 'frac-lg')} <span class="mx-1">＝</span> ${fracHTML(redN, redD, 'text-indigo-700', 'frac-lg')}`;
+          exp = `「÷ ${c} して × ${d} する」というのは、分母に ${c} をかけて分子に ${d} をかけること。つまり <span class="text-emerald-700 underline">ひっくり返して × ${fracHTML(d, c, 'text-emerald-700', 'frac-sm')} する</span> のとまったく同じなんだ！ ${mixedHintHTML(ansN, ansD)}`;
+        }
+        document.getElementById('div-equation-box').innerHTML = eq;
+        document.getElementById('div-explain').innerHTML = exp;
+
+        // SVG描画（2重数直線＆ペンキの帯）
+        renderDivUnitSVG(a, b, c, d, step);
+
+      } else if (mode === 'measure') {
+        // --- ② いくつ分を求める（包含除・割ると大きくなる不思議） ---
+        document.getElementById('div-label-1').textContent = 'ぜんぶのジュース（L）';
+        document.getElementById('div-label-2').textContent = 'コップ1ぱい（L）';
+        document.getElementById('div-viz-title').textContent = '🥤 コップに何ばい入るかな？（包含除）';
+        document.getElementById('div-story').innerHTML =
+          `${fracHTML(a, b, 'text-sky-600')} L のジュースを、1ぱい ${fracHTML(c, d, 'text-amber-600')} L ずつコップに分けます。何ばい分とれるかな？`;
+
+        const commonDen = lcm(b, d);
+        const eqA = a * (commonDen / b);
+        const eqC = c * (commonDen / d);
+
+        document.getElementById('div-step-controls').innerHTML = `
+          <button onclick="toggleDivCommon()" class="btn-push w-full py-3 px-4 rounded-2xl text-sm font-extrabold border-2 transition ${common ? 'bg-emerald-600 border-emerald-600 text-white shadow-sm' : 'bg-amber-50 border-amber-300 text-amber-800 hover:bg-amber-100'}">
+            ${common ? '✨ 目盛りをそろえたよ（通分ON）' : '📏 目盛りをそろえてみる（通分する！）'}
+          </button>
+        `;
+
+        let eq = `${fracHTML(a, b, 'text-sky-600', 'frac-lg')} ÷ ${fracHTML(c, d, 'text-amber-600', 'frac-lg')}`;
+        if (common) {
+          eq += ` ＝ ${fracHTML(eqA, commonDen, 'text-sky-600')} ÷ ${fracHTML(eqC, commonDen, 'text-amber-600')} ＝ ${fracHTML(eqA, eqC, 'text-emerald-600', 'frac-lg')}`;
+          if (gcd(eqA, eqC) > 1) {
+            eq += ` ＝ ${fracHTML(redN, redD, 'text-indigo-700', 'frac-lg')}`;
+          }
+        } else {
+          eq += ` ＝ ${fracHTML(redN, redD, 'text-indigo-700', 'frac-lg')} ばい`;
+        }
+        document.getElementById('div-equation-box').innerHTML = eq;
+
+        const isBigger = (redN / redD) > (a / b);
+        document.getElementById('div-explain').innerHTML =
+          `目盛りを分母 <span class="text-indigo-700">${commonDen}</span> にそろえると、「${eqA}こ分のジュースを、${eqC}こずつ分ける」のと同じ！<br>` +
+          (isBigger
+            ? `💡 1より小さいコップ（${fracHTML(c, d, 'text-amber-700', 'frac-sm')}L）で分けるから、答えは元の数より<strong>大きく</strong>なるんだね！ ${mixedHintHTML(ansN, ansD)}`
+            : `💡 コップ1ぱいが大きいから、答えは ${fracHTML(redN, redD, 'text-indigo-700', 'frac-sm')} ばいになるよ！ ${mixedHintHTML(ansN, ansD)}`);
+
+        renderDivMeasureSVG(a, b, c, d, common);
+
+      } else if (mode === 'scissors') {
+        // --- ③ ハサミ＆スタンプ実験（切ってから増やす体験） ---
+        document.getElementById('div-label-1').textContent = 'ぬれた面積（m²）';
+        document.getElementById('div-label-2').textContent = '使ったペンキ（dL）';
+        document.getElementById('div-viz-title').textContent = '✂️ じぶんで切って・スタンプで 1dL を作ろう！';
+        document.getElementById('div-story').innerHTML =
+          `${fracHTML(c, d, 'text-amber-600')} dL で ${fracHTML(a, b, 'text-sky-600')} m² ぬれるよ。じぶんの手で<strong>ハサミで切って</strong>、<strong>スタンプで増やして</strong> 1dL 分を完成させよう！`;
+
+        const isComplete = cutDone && stamps === d;
+        document.getElementById('div-step-controls').innerHTML = `
+          <div class="space-y-2.5">
+            <button onclick="doScissorsCut()" ${cutDone ? 'disabled' : ''} class="btn-push w-full py-3 px-4 rounded-2xl text-sm font-extrabold border-2 transition ${cutDone ? 'bg-sky-100 border-sky-300 text-sky-700 cursor-default' : 'bg-sky-500 border-sky-600 text-white shadow-md hover:bg-sky-600'}">
+              ${cutDone ? `✅ ① ハサミで ${c} 等分したよ！（÷ ${c}）` : `✂️ ① ハサミで ${c} 等分する（÷ ${c}）`}
+            </button>
+            <div class="flex gap-2">
+              <button onclick="doScissorsStamp()" ${(!cutDone || isComplete) ? 'disabled' : ''} class="btn-push flex-1 py-3 px-4 rounded-2xl text-sm font-extrabold border-2 transition ${!cutDone ? 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed' : (isComplete ? 'bg-emerald-500 border-emerald-600 text-white cursor-default' : 'bg-amber-500 border-amber-600 text-white shadow-md hover:bg-amber-600')}">
+                ${isComplete ? `🎉 ② スタンプ ${d} こ完成！（× ${d}）` : (cutDone ? `🐾 ② スタンプを押す（いま ${stamps} / ${d} こ）` : `🐾 ② まずは上で切ってね`)}
+              </button>
+              <button onclick="resetScissors()" class="btn-push px-3.5 py-3 rounded-2xl text-xs font-extrabold border-2 bg-white border-slate-200 text-slate-600 hover:bg-slate-100" title="やり直す">
+                ↺
+              </button>
+            </div>
+          </div>
+        `;
+
+        let eq = `${fracHTML(a, b, 'text-sky-600', 'frac-lg')} ÷ ${fracHTML(c, d, 'text-amber-600', 'frac-lg')}`;
+        let exp = '';
+        if (!cutDone) {
+          exp = `まずは「✂️ ハサミボタン」を押してみよう！ ${fracHTML(c, d, 'text-amber-700', 'frac-sm')} dL を <strong>${c}等分</strong> して、1/${d} dL 分の1切れを作るよ。`;
+        } else if (!isComplete) {
+          eq += ` ➔ ${fracHTML(a, b * c, 'text-sky-700')} × <span class="text-amber-600 font-extrabold text-xl">${stamps}</span>`;
+          exp = `1/${d} dL 分（${fracHTML(a, b * c, 'text-sky-700', 'frac-sm')} m²）ができたね！つぎは「🐾 スタンプボタン」をあと <strong>${d - stamps}回</strong> 押して、ちょうど ${d}/${d}（＝1dL）にしよう！`;
+        } else {
+          eq += ` ＝ ${fracHTML(a, b, 'text-sky-600')} ÷ <span class="text-amber-600 font-extrabold">${c}</span> × <span class="text-emerald-600 font-extrabold">${d}</span> ＝ ${fracHTML(a, b, 'text-sky-600')} × ${fracHTML(d, c, 'text-emerald-600', 'frac-lg')} ＝ ${fracHTML(redN, redD, 'text-indigo-700', 'frac-lg')}`;
+          exp = `🎉 かんせい！じぶんで<strong>「${c}等分（÷${c}）」して「${d}こスタンプ（×${d}）」</strong>したね。だから分母に ${c}、分子に ${d} が入って、ひっくり返した ${fracHTML(d, c, 'text-emerald-700', 'frac-sm')} を掛けるのと同じになるんだ！ ${mixedHintHTML(ansN, ansD)}`;
+        }
+        document.getElementById('div-equation-box').innerHTML = eq;
+        document.getElementById('div-explain').innerHTML = exp;
+
+        renderDivScissorsSVG(a, b, c, d, cutDone, stamps);
+
+      } else if (mode === 'makeone') {
+        // --- ④ わる数を1に変身！おそろい実験 ---
+        document.getElementById('div-label-1').textContent = 'わられる数（左）';
+        document.getElementById('div-label-2').textContent = 'わる数（右）';
+        document.getElementById('div-viz-title').textContent = '✨ 両方に同じ分数をかけて「わる数」を 1 に変身させよう！';
+        document.getElementById('div-story').innerHTML =
+          `わり算は<strong>両方に同じ数をかけても答えが変わらない</strong>よ！右のわる数 ${fracHTML(c, d, 'text-amber-600')} が <strong>1</strong> になって消える分数をさがそう！`;
+
+        const isOne = (c * multN === d * multD);
+
+        document.getElementById('div-step-controls').innerHTML = `
+          <div class="bg-indigo-50 border-2 border-indigo-200 rounded-2xl p-3.5 text-center space-y-2">
+            <div class="text-xs font-extrabold text-indigo-800">左右の両方に掛ける「おそろい分数」をえらぼう：</div>
+            <div class="flex items-center justify-center gap-4">
+              <span class="text-xl font-extrabold text-indigo-700">×</span>
+              <div class="inline-flex flex-col items-center bg-white px-4 py-2 rounded-2xl border-2 border-indigo-300 shadow-sm">
+                <div class="flex items-center gap-2.5">
+                  <button onclick="changeMakeOneMult('multN', -1)" class="btn-push w-9 h-9 rounded-xl bg-indigo-50 border border-indigo-300 text-indigo-700 font-extrabold text-lg hover:bg-indigo-100">−</button>
+                  <span class="w-7 text-2xl font-extrabold text-indigo-700">${multN}</span>
+                  <button onclick="changeMakeOneMult('multN', 1)" class="btn-push w-9 h-9 rounded-xl bg-indigo-50 border border-indigo-300 text-indigo-700 font-extrabold text-lg hover:bg-indigo-100">＋</button>
+                </div>
+                <div class="w-full h-1 bg-indigo-600 rounded-full my-1.5"></div>
+                <div class="flex items-center gap-2.5">
+                  <button onclick="changeMakeOneMult('multD', -1)" class="btn-push w-9 h-9 rounded-xl bg-indigo-50 border border-indigo-300 text-indigo-700 font-extrabold text-lg hover:bg-indigo-100">−</button>
+                  <span class="w-7 text-2xl font-extrabold text-indigo-700">${multD}</span>
+                  <button onclick="changeMakeOneMult('multD', 1)" class="btn-push w-9 h-9 rounded-xl bg-indigo-50 border border-indigo-300 text-indigo-700 font-extrabold text-lg hover:bg-indigo-100">＋</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
+
+        const rightN = c * multN;
+        const rightD = d * multD;
+        let eq = `(${fracHTML(a, b, 'text-sky-600')} × ${fracHTML(multN, multD, 'text-indigo-600')}) ÷ (${fracHTML(c, d, 'text-amber-600')} × ${fracHTML(multN, multD, 'text-indigo-600')})`;
+        if (isOne) {
+          eq += `<br><span class="text-emerald-600 font-extrabold">＝ (${fracHTML(a, b, 'text-sky-600')} × ${fracHTML(multN, multD, 'text-emerald-600')}) ÷ <span class="text-2xl">1</span> ＝ ${fracHTML(redN, redD, 'text-indigo-700', 'frac-lg')}</span>`;
+        }
+        document.getElementById('div-equation-box').innerHTML = eq;
+
+        if (isOne) {
+          document.getElementById('div-explain').innerHTML =
+            `🎉 大せいこう！！わる数が ${fracHTML(rightN, rightD, 'text-emerald-700', 'frac-sm')} ＝ <strong>1</strong> に変身して消えたよ！<br>「÷ 1」は消せるから、左の <strong>${fracHTML(a, b, 'text-sky-700', 'frac-sm')} × ${fracHTML(multN, multD, 'text-emerald-700', 'frac-sm')}</strong> だけが残るんだね。これがひっくり返して掛けるヒミツだよ！ ${mixedHintHTML(ansN, ansD)}`;
+        } else {
+          document.getElementById('div-explain').innerHTML =
+            `いま、右のわる数は ${fracHTML(rightN, rightD, 'text-amber-700', 'frac-sm')} だよ（まだ 1 じゃないね！）。<br>💡 ヒント：分子と分母が<strong>おなじ数</strong>になると 1 になるよ！ ${fracHTML(c, d, 'text-amber-700', 'frac-sm')} の上下をひっくり返した分数をかけてみよう！`;
+        }
+
+        renderDivMakeOneSVG(a, b, c, d, multN, multD, isOne);
+      }
+    }
+
+    function renderDivUnitSVG(a, b, c, d, step) {
+      const W = 500, H = 290;
+      const startX = 50, barW = 390;
+      const maxUnits = Math.max(c, d);
+      const unitW = barW / maxUnits;
+      const barY = 70, barH = 72;
+
+      let svg = `<svg viewBox="0 0 ${W} ${H}" class="w-full h-auto select-none">`;
+
+      // 上のバー（面積のイメージ）
+      // まず元の c/d dL分の枠（うすい水色）
+      svg += `<rect x="${startX}" y="${barY}" width="${c * unitW}" height="${barH}" fill="#e0f2fe" stroke="#0284c7" stroke-width="2" rx="6"/>`;
+
+      // 1/d dLごとの仕切り線
+      for (let i = 1; i < maxUnits; i++) {
+        const x = startX + i * unitW;
+        svg += `<line x1="${x}" y1="${barY}" x2="${x}" y2="${barY + barH}" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="4 3"/>`;
+      }
+
+      if (step === 1) {
+        // 1/d dL分を強調（÷c）
+        svg += `<rect x="${startX}" y="${barY}" width="${unitW}" height="${barH}" fill="#38bdf8" stroke="#0369a1" stroke-width="3" rx="6"/>`;
+        svg += `<text x="${startX + unitW / 2}" y="${barY + barH / 2 + 5}" text-anchor="middle" font-size="14" font-weight="800" fill="#ffffff">${a}/${b * c} m²</text>`;
+        // 元の量のブラケット
+        svg += `<text x="${startX + (c * unitW) / 2}" y="${barY - 14}" text-anchor="middle" font-size="13" font-weight="800" fill="#0369a1">ぜんぶで ${a}/${b} m² を ${c}等分！</text>`;
+      } else {
+        // Step2, 3: 1dL（d/d dL）分をすべて塗る（×d）
+        for (let i = 0; i < d; i++) {
+          svg += `<rect x="${startX + i * unitW + 2}" y="${barY + 2}" width="${unitW - 4}" height="${barH - 4}" fill="${step === 3 ? '#10b981' : '#818cf8'}" stroke="#ffffff" stroke-width="2" rx="5"/>`;
+          if (unitW >= 48) {
+            svg += `<text x="${startX + (i + 0.5) * unitW}" y="${barY + barH / 2 + 5}" text-anchor="middle" font-size="12" font-weight="800" fill="#ffffff">${a}/${b * c}</text>`;
+          }
+        }
+        const g = gcd(a * d, b * c);
+        const rn = (a * d) / g, rd = (b * c) / g;
+        const ansTxt = rd === 1 ? `${rn} m²` : `${rn}/${rd} m²`;
+        svg += `<text x="${startX + (d * unitW) / 2}" y="${barY - 14}" text-anchor="middle" font-size="15" font-weight="800" fill="${step === 3 ? '#059669' : '#4338ca'}">1dL分 ＝ ${a}/${b * c} × ${d} ＝ ${ansTxt}！</text>`;
+      }
+
+      // 下の数直線（ペンキの量 dL）
+      const axisY = 195;
+      svg += `<line x1="${startX}" y1="${axisY}" x2="${startX + barW}" y2="${axisY}" stroke="#475569" stroke-width="3" stroke-linecap="round"/>`;
+
+      for (let i = 0; i <= maxUnits; i++) {
+        const x = startX + i * unitW;
+        const isOne = (i === d);
+        const isGiven = (i === c);
+        svg += `<line x1="${x}" y1="${axisY - (isOne ? 12 : 7)}" x2="${x}" y2="${axisY + (isOne ? 12 : 7)}" stroke="${isOne ? '#059669' : '#475569'}" stroke-width="${isOne ? 3.5 : 2}"/>`;
+
+        let label = i === 0 ? '0' : (isOne ? '1dL' : `${i}/${d}`);
+        svg += `<text x="${x}" y="${axisY + 28}" text-anchor="middle" font-size="${isOne ? 15 : 12}" font-weight="800" fill="${isOne ? '#059669' : (isGiven ? '#d97706' : '#64748b')}">${label}</text>`;
+      }
+
+      // 矢印ガイド（÷c と ×d）
+      if (step === 1 && c > 1) {
+        const x1 = startX + c * unitW;
+        const x2 = startX + unitW;
+        svg += `<path d="M ${x1} ${axisY + 42} Q ${(x1 + x2) / 2} ${axisY + 72} ${x2} ${axisY + 42}" fill="none" stroke="#d97706" stroke-width="2.5" marker-end="url(#arrow-amber)"/>`;
+        svg += `<text x="${(x1 + x2) / 2}" y="${axisY + 72}" text-anchor="middle" font-size="13" font-weight="800" fill="#d97706">÷ ${c}</text>`;
+      }
+      if (step >= 2) {
+        const x1 = startX + unitW;
+        const x2 = startX + d * unitW;
+        svg += `<path d="M ${x1} ${axisY + 42} Q ${(x1 + x2) / 2} ${axisY + 76} ${x2} ${axisY + 42}" fill="none" stroke="#059669" stroke-width="2.5"/>`;
+        svg += `<text x="${(x1 + x2) / 2}" y="${axisY + 75}" text-anchor="middle" font-size="13" font-weight="800" fill="#059669">× ${d} で 1dL になる！</text>`;
+      }
+
+      svg += `</svg>`;
+      document.getElementById('div-svg-container').innerHTML = svg;
+    }
+
+    function renderDivScissorsSVG(a, b, c, d, cutDone, stamps) {
+      const W = 500, H = 290;
+      const startX = 48, barW = 400;
+      const maxUnits = Math.max(c, d);
+      const unitW = barW / maxUnits;
+      const topY = 58, barH = 66;
+
+      let svg = `<svg viewBox="0 0 ${W} ${H}" class="w-full h-auto select-none">`;
+
+      if (!cutDone) {
+        // 切る前の状態：c/d dL の大きな塊
+        svg += `<text x="${startX + (c * unitW) / 2}" y="${topY - 14}" text-anchor="middle" font-size="14" font-weight="800" fill="#0369a1">もとのペンキ：${c}/${d} dL で ${a}/${b} m²</text>`;
+        svg += `<rect x="${startX}" y="${topY}" width="${c * unitW}" height="${barH}" fill="#38bdf8" stroke="#0369a1" stroke-width="3" rx="8"/>`;
+        svg += `<text x="${startX + (c * unitW) / 2}" y="${topY + barH / 2 + 6}" text-anchor="middle" font-size="18" font-weight="800" fill="#ffffff">${a}/${b} m²</text>`;
+
+        // 切り取り点線とハサミマーク
+        for (let i = 1; i < c; i++) {
+          const x = startX + i * unitW;
+          svg += `<line x1="${x}" y1="${topY - 6}" x2="${x}" y2="${topY + barH + 6}" stroke="#f59e0b" stroke-width="2.5" stroke-dasharray="5 4"/>`;
+          svg += `<text x="${x}" y="${topY + barH + 24}" text-anchor="middle" font-size="16">✂️</text>`;
+        }
+      } else {
+        // 切った後＆スタンプ中
+        const isComplete = (stamps === d);
+        svg += `<text x="${startX + (d * unitW) / 2}" y="${topY - 14}" text-anchor="middle" font-size="14" font-weight="800" fill="${isComplete ? '#059669' : '#d97706'}">${isComplete ? `🎉 1dL分が完成！（${a}/${b * c} が ${d} こ分）` : `1/${d} dL 分のスタンプを押そう！（いま ${stamps} / ${d} こ）`}</text>`;
+
+        // 目標（1dL = dこ分）のうすい点線枠
+        for (let i = 0; i < d; i++) {
+          const x = startX + i * unitW;
+          svg += `<rect x="${x + 2}" y="${topY}" width="${unitW - 4}" height="${barH}" fill="#f8fafc" stroke="#cbd5e1" stroke-width="2" stroke-dasharray="4 3" rx="8"/>`;
+        }
+
+        // 押されたスタンプを描画
+        for (let i = 0; i < stamps; i++) {
+          const x = startX + i * unitW;
+          const fillCol = isComplete ? '#10b981' : (i === 0 ? '#0ea5e9' : '#f59e0b');
+          const strokeCol = isComplete ? '#047857' : (i === 0 ? '#0369a1' : '#b45309');
+          svg += `<rect x="${x + 2}" y="${topY}" width="${unitW - 4}" height="${barH}" fill="${fillCol}" stroke="${strokeCol}" stroke-width="2.5" rx="8"/>`;
+          if (unitW >= 46) {
+            svg += `<text x="${x + unitW / 2}" y="${topY + barH / 2 + 5}" text-anchor="middle" font-size="13" font-weight="800" fill="#ffffff">${a}/${b * c}</text>`;
+          }
+          svg += `<text x="${x + unitW / 2}" y="${topY + barH + 18}" text-anchor="middle" font-size="11" font-weight="800" fill="${strokeCol}">${i + 1}こ目</text>`;
+        }
+      }
+
+      // 下の数直線（ペンキの量）
+      const axisY = 205;
+      svg += `<line x1="${startX}" y1="${axisY}" x2="${startX + barW}" y2="${axisY}" stroke="#475569" stroke-width="3" stroke-linecap="round"/>`;
+      for (let i = 0; i <= maxUnits; i++) {
+        const x = startX + i * unitW;
+        const isOne = (i === d);
+        svg += `<line x1="${x}" y1="${axisY - (isOne ? 12 : 7)}" x2="${x}" y2="${axisY + (isOne ? 12 : 7)}" stroke="${isOne ? '#059669' : '#475569'}" stroke-width="${isOne ? 3.5 : 2}"/>`;
+        const lbl = i === 0 ? '0' : (isOne ? '1dL' : `${i}/${d}`);
+        svg += `<text x="${x}" y="${axisY + 28}" text-anchor="middle" font-size="${isOne ? 15 : 12}" font-weight="800" fill="${isOne ? '#059669' : '#64748b'}">${lbl}</text>`;
+      }
+
+      svg += `</svg>`;
+      document.getElementById('div-svg-container').innerHTML = svg;
+    }
+
+    function renderDivMakeOneSVG(a, b, c, d, multN, multD, isOne) {
+      const W = 500, H = 260;
+      const rightN = c * multN;
+      const rightD = d * multD;
+
+      let svg = `<svg viewBox="0 0 ${W} ${H}" class="w-full h-auto select-none">`;
+
+      // 左のカード（わられる数 × おそろい分数）
+      svg += `<rect x="18" y="34" width="205" height="145" fill="#f0f9ff" stroke="#38bdf8" stroke-width="3" rx="18"/>`;
+      svg += `<text x="120" y="60" text-anchor="middle" font-size="12" font-weight="800" fill="#0369a1">わられる数（左）</text>`;
+
+      // 左の元の分数 a/b
+      svg += `<text x="72" y="108" text-anchor="middle" font-size="22" font-weight="800" fill="#0284c7">${a}</text>`;
+      svg += `<line x1="54" y1="116" x2="90" y2="116" stroke="#0284c7" stroke-width="3" stroke-linecap="round"/>`;
+      svg += `<text x="72" y="142" text-anchor="middle" font-size="22" font-weight="800" fill="#0284c7">${b}</text>`;
+
+      // × おそろい分数
+      svg += `<text x="115" y="124" text-anchor="middle" font-size="20" font-weight="800" fill="#4f46e5">×</text>`;
+      svg += `<rect x="135" y="78" width="66" height="78" fill="#eef2ff" stroke="#6366f1" stroke-width="2.5" rx="12"/>`;
+      svg += `<text x="168" y="108" text-anchor="middle" font-size="22" font-weight="800" fill="#4338ca">${multN}</text>`;
+      svg += `<line x1="150" y1="116" x2="186" y2="116" stroke="#4338ca" stroke-width="3" stroke-linecap="round"/>`;
+      svg += `<text x="168" y="142" text-anchor="middle" font-size="22" font-weight="800" fill="#4338ca">${multD}</text>`;
+
+      // 中央の ÷ 記号
+      svg += `<text x="250" y="118" text-anchor="middle" font-size="30" font-weight="800" fill="${isOne ? '#cbd5e1' : '#334155'}">÷</text>`;
+
+      // 右のカード（わる数 × おそろい分数）
+      svg += `<rect x="277" y="34" width="205" height="145" fill="${isOne ? '#ecfdf5' : '#fffbeb'}" stroke="${isOne ? '#10b981' : '#f59e0b'}" stroke-width="${isOne ? 4 : 3}" rx="18"/>`;
+      svg += `<text x="380" y="60" text-anchor="middle" font-size="12" font-weight="800" fill="${isOne ? '#047857' : '#b45309'}">${isOne ? '✨ 1 に変身したよ！' : 'わる数（右）を 1 にしよう！'}</text>`;
+
+      // 右の元の分数 c/d
+      svg += `<text x="330" y="108" text-anchor="middle" font-size="22" font-weight="800" fill="#d97706">${c}</text>`;
+      svg += `<line x1="312" y1="116" x2="348" y2="116" stroke="#d97706" stroke-width="3" stroke-linecap="round"/>`;
+      svg += `<text x="330" y="142" text-anchor="middle" font-size="22" font-weight="800" fill="#d97706">${d}</text>`;
+
+      // × おそろい分数
+      svg += `<text x="373" y="124" text-anchor="middle" font-size="20" font-weight="800" fill="#4f46e5">×</text>`;
+      svg += `<rect x="393" y="78" width="66" height="78" fill="#eef2ff" stroke="#6366f1" stroke-width="2.5" rx="12"/>`;
+      svg += `<text x="426" y="108" text-anchor="middle" font-size="22" font-weight="800" fill="#4338ca">${multN}</text>`;
+      svg += `<line x1="408" y1="116" x2="444" y2="116" stroke="#4338ca" stroke-width="3" stroke-linecap="round"/>`;
+      svg += `<text x="426" y="142" text-anchor="middle" font-size="22" font-weight="800" fill="#4338ca">${multD}</text>`;
+
+      // 下の結果バッジ（右がいくつになったか）
+      if (isOne) {
+        svg += `<rect x="295" y="196" width="170" height="44" fill="#10b981" rx="22"/>`;
+        svg += `<text x="380" y="224" text-anchor="middle" font-size="17" font-weight="800" fill="#ffffff">＝ ${rightN}/${rightD} ＝ 1（消える!）</text>`;
+        svg += `<rect x="36" y="196" width="170" height="44" fill="#0284c7" rx="22"/>`;
+        svg += `<text x="121" y="224" text-anchor="middle" font-size="15" font-weight="800" fill="#ffffff">これだけが残る！</text>`;
+      } else {
+        svg += `<rect x="295" y="196" width="170" height="44" fill="#fef3c7" stroke="#f59e0b" stroke-width="2" rx="22"/>`;
+        svg += `<text x="380" y="224" text-anchor="middle" font-size="16" font-weight="800" fill="#92400e">いま：${rightN} / ${rightD} （1じゃない）</text>`;
+      }
+
+      svg += `</svg>`;
+      document.getElementById('div-svg-container').innerHTML = svg;
+    }
+
+    // ==========================================
+    // 5. モード3：文章題チャレンジ（3ステップ）
+    // ==========================================
+    const quizData = [
+      {
+        level: 'レベル1（基本）',
+        tag: '1あたりが分かっている問題',
+        text: '1m の重さが 3/4 kg の鉄のぼうがあります。このぼうが 2/5 m あると、重さは何 kg になりますか？',
+        a: 3, b: 4, c: 2, d: 5,
+        op: 'mul',
+        unit: 'kg',
+        topLabel: '重さ(kg)', bottomLabel: '長さ(m)',
+        givenTop: '3/4', givenBottom: '1', targetBottom: '2/5',
+        hintWrongOp: '図を見てみよう！1mで 3/4 kg だから、2/5 m ぶんを求めるには「1あたり × いくつ分」のかけ算になるよ！'
+      },
+      {
+        level: 'レベル1（基本）',
+        tag: '1あたりを求める問題',
+        text: '2/3 dL で 4/5 m² のかべをぬれるペンキがあります。このペンキ 1dL では、何 m² ぬれますか？',
+        a: 4, b: 5, c: 2, d: 3,
+        op: 'div',
+        unit: 'm²',
+        topLabel: '面積(m²)', bottomLabel: 'ペンキ(dL)',
+        givenTop: '4/5', givenBottom: '2/3', targetBottom: '1',
+        hintWrongOp: '図を見てみよう！2/3 dL から「1dLあたり」を求めたいときは、元の量を 2/3 でわる「わり算」を使うよ！'
+      },
+      {
+        level: 'レベル2（約分あり）',
+        tag: 'いくつ分を求める問題',
+        text: '3/4 L のジュースを、1/8 L ずつコップに入れます。コップは何ばい分とれますか？',
+        a: 3, b: 4, c: 1, d: 8,
+        op: 'div',
+        unit: 'ばい',
+        topLabel: 'ジュース(L)', bottomLabel: 'コップ(ばい)',
+        givenTop: '1/8', givenBottom: '1', targetTop: '3/4', isMeasure: true,
+        hintWrongOp: '「〜ずつ分ける」「何ばい分とれるか」を調べるときは、わり算（3/4 ÷ 1/8）だよ！'
+      },
+      {
+        level: 'レベル2（約分あり）',
+        tag: '面積を求めるかけ算',
+        text: 'たてが 5/6 m、よこが 9/10 m の長方形の花だんがあります。この花だんの面積は何 m² ですか？',
+        a: 5, b: 6, c: 9, d: 10,
+        op: 'mul',
+        unit: 'm²',
+        topLabel: '面積(m²)', bottomLabel: 'よこ(m)',
+        givenTop: '5/6', givenBottom: '1', targetBottom: '9/10',
+        hintWrongOp: '長方形の面積は「たて × よこ」だね！図のようにマス目が重なるかけ算だよ。'
+      },
+      {
+        level: 'レベル3（まよいやすい！）',
+        tag: '速さと時間の関係',
+        text: '3/4 時間で 9/10 km 進むロボットがいます。このロボットは 1時間あたり何 km 進みますか？',
+        a: 9, b: 10, c: 3, d: 4,
+        op: 'div',
+        unit: 'km',
+        topLabel: 'きょり(km)', bottomLabel: '時間(時間)',
+        givenTop: '9/10', givenBottom: '3/4', targetBottom: '1',
+        hintWrongOp: '「1時間あたり」を求める問題だよ！3/4 時間より 1時間のほうが長いから、答えは 9/10 km より大きくなるはず。わり算だね！'
+      },
+      {
+        level: 'レベル3（まよいやすい！）',
+        tag: 'もとの量と割合',
+        text: '赤いリボンは 8/9 m あります。青いリボンは赤いリボンの 3/4 倍の長さです。青いリボンは何 m ですか？',
+        a: 8, b: 9, c: 3, d: 4,
+        op: 'mul',
+        unit: 'm',
+        topLabel: '長さ(m)', bottomLabel: '割合(倍)',
+        givenTop: '8/9', givenBottom: '1', targetBottom: '3/4',
+        hintWrongOp: '「〜の 3/4 倍」を求めるときはかけ算！1倍（赤）より 3/4 倍のほうが短いから、元の 8/9 より小さくなるよ。'
+      },
+      {
+        level: 'レベル4（応用・複雑な数）',
+        tag: 'もとの量（1）を求める',
+        text: '白いリボンは 5/6 m あります。これは黒いリボンの 5/8 倍の長さです。黒いリボンは何 m ですか？',
+        a: 5, b: 6, c: 5, d: 8,
+        op: 'div',
+        unit: 'm',
+        topLabel: '長さ(m)', bottomLabel: '割合(倍)',
+        givenTop: '5/6', givenBottom: '5/8', targetBottom: '1',
+        hintWrongOp: 'ここが一番まちがえやすいポイント！黒いリボンが「1（もとにする量）」だよ。5/8 倍が 5/6 m だから、1倍にもどすには 5/6 ÷ 5/8 だね！'
+      },
+      {
+        level: 'レベル4（応用・複雑な数）',
+        tag: '仮分数・大きな数の計算',
+        text: '1m のねだんが 7/5 万円（1万4千円）の高級な布を、10/7 m 買いました。代金は何万円ですか？',
+        a: 7, b: 5, c: 10, d: 7,
+        op: 'mul',
+        unit: '万円',
+        topLabel: '代金(万円)', bottomLabel: '長さ(m)',
+        givenTop: '7/5', givenBottom: '1', targetBottom: '10/7',
+        hintWrongOp: '1m あたりのねだんが分かっているから、「1mのねだん × 買った長さ」のかけ算だよ！ななめに約分するとスッキリするよ！'
+      }
+    ];
+
+    let currentQuizIdx = 0;
+    const solvedSet = new Set();
+    let step2Passed = false;
+
+    function selectQuiz(idx) {
+      playTone('click');
+      currentQuizIdx = idx;
+      step2Passed = false;
+      renderQuiz();
+    }
+
+    function nextQuiz() {
+      selectQuiz((currentQuizIdx + 1) % quizData.length);
+    }
+
+    function renderQuiz() {
+      const q = quizData[currentQuizIdx];
+
+      // 問題番号ボタン
+      const selEl = document.getElementById('quiz-selector');
+      selEl.innerHTML = quizData.map((_, i) => {
+        const isCur = i === currentQuizIdx;
+        const isSolved = solvedSet.has(i);
+        let cls = 'w-9 h-9 rounded-xl font-extrabold text-xs transition border-2 ';
+        if (isCur) cls += 'bg-indigo-600 border-indigo-600 text-white shadow-sm';
+        else if (isSolved) cls += 'bg-emerald-100 border-emerald-300 text-emerald-800';
+        else cls += 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100';
+        return `<button onclick="selectQuiz(${i})" class="${cls}">${isSolved ? '★' : i + 1}</button>`;
+      }).join('');
+
+      document.getElementById('quiz-score').textContent = solvedSet.size;
+      document.getElementById('quiz-total').textContent = quizData.length;
+      document.getElementById('quiz-level-badge').textContent = q.level;
+      document.getElementById('quiz-tag').textContent = q.tag;
+
+      // 問題文中の分数を見やすい縦書き分数に自動置換
+      const formattedText = q.text.replace(/(\d+)\/(\d+)/g, (_, n, d) => fracHTML(n, d, 'text-indigo-700', 'frac-sm'));
+      document.getElementById('quiz-text').innerHTML = formattedText;
+
+      // Step 1: 2重数直線SVGを描画
+      renderQuizDiagram(q);
+
+      // Step 2: 選択肢
+      const mulChoice = `${fracHTML(q.a, q.b, 'text-sky-600')} <span class="mx-1 text-xl">×</span> ${fracHTML(q.c, q.d, 'text-amber-600')}`;
+      const divChoice = `${fracHTML(q.a, q.b, 'text-sky-600')} <span class="mx-1 text-xl">÷</span> ${fracHTML(q.c, q.d, 'text-amber-600')}`;
+
+      document.getElementById('quiz-op-choices').innerHTML = `
+        <button onclick="chooseQuizOp('mul')" id="quiz-btn-mul" class="btn-push p-4 rounded-2xl border-2 border-slate-200 bg-white hover:border-indigo-400 hover:bg-indigo-50/40 transition flex items-center justify-center gap-3 text-slate-800 font-extrabold">
+          <span class="px-2.5 py-1 rounded-lg bg-sky-100 text-sky-700 text-xs">かけ算</span>
+          <span>${mulChoice}</span>
+        </button>
+        <button onclick="chooseQuizOp('div')" id="quiz-btn-div" class="btn-push p-4 rounded-2xl border-2 border-slate-200 bg-white hover:border-indigo-400 hover:bg-indigo-50/40 transition flex items-center justify-center gap-3 text-slate-800 font-extrabold">
+          <span class="px-2.5 py-1 rounded-lg bg-amber-100 text-amber-700 text-xs">わり算</span>
+          <span>${divChoice}</span>
+        </button>
+      `;
+
+      // リセット
+      const fb2 = document.getElementById('quiz-step2-feedback');
+      fb2.className = 'hidden rounded-2xl p-3.5 text-sm font-bold';
+      document.getElementById('quiz-step3-area').classList.add('hidden');
+      document.getElementById('quiz-step3-feedback').classList.add('hidden');
+      document.getElementById('quiz-next-wrap').classList.add('hidden');
+      document.getElementById('quiz-ans-num').value = '';
+      document.getElementById('quiz-ans-den').value = '';
+      document.getElementById('quiz-unit-label').textContent = q.unit;
+    }
+
+    function renderQuizDiagram(q) {
+      // 2重数直線（上：量、下：基準・割合）
+      const W = 480, H = 130;
+      const x0 = 95, xMid = 240, xRight = 385;
+      const yTop = 44, yBot = 92;
+
+      // 位置関係の整理（1の位置を基準にわかりやすく配置）
+      let pos1X = xMid, pos2X = xRight;
+      let top1 = q.givenTop, bot1 = q.givenBottom;
+      let top2 = '？', bot2 = q.targetBottom;
+
+      if (q.isMeasure) {
+        // 包含除（1/8 L が 1ばい、3/4 L が ？ばい）
+        top1 = q.givenTop; bot1 = '1';
+        top2 = q.targetTop; bot2 = '？';
+      } else if (q.targetBottom === '1') {
+        // 1あたりを求める（c/d が左、1 が右）
+        const val = q.c / q.d;
+        if (val < 1) {
+          pos1X = xMid; pos2X = xRight;
+        } else {
+          pos1X = xRight; pos2X = xMid;
+        }
+      } else {
+        // 1あたりが与えられている
+        const val = q.c / q.d;
+        if (val < 1) {
+          pos1X = xRight; pos2X = xMid;
+        } else {
+          pos1X = xMid; pos2X = xRight;
+        }
+      }
+
+      let svg = `<svg viewBox="0 0 ${W} ${H}" class="w-full max-w-[480px] h-auto select-none">`;
+      // ラベル
+      svg += `<text x="10" y="${yTop + 4}" font-size="12" font-weight="800" fill="#0369a1">${q.topLabel}</text>`;
+      svg += `<text x="10" y="${yBot + 4}" font-size="12" font-weight="800" fill="#b45309">${q.bottomLabel}</text>`;
+
+      // 2本の線
+      svg += `<line x1="${x0}" y1="${yTop}" x2="450" y2="${yTop}" stroke="#0284c7" stroke-width="2.5"/>`;
+      svg += `<line x1="${x0}" y1="${yBot}" x2="450" y2="${yBot}" stroke="#d97706" stroke-width="2.5"/>`;
+
+      // 0の目盛り
+      svg += `<line x1="${x0}" y1="${yTop - 8}" x2="${x0}" y2="${yBot + 8}" stroke="#94a3b8" stroke-width="2"/>`;
+      svg += `<text x="${x0}" y="${yTop - 14}" text-anchor="middle" font-size="12" font-weight="700" fill="#64748b">0</text>`;
+      svg += `<text x="${x0}" y="${yBot + 24}" text-anchor="middle" font-size="12" font-weight="700" fill="#64748b">0</text>`;
+
+      // 点1（分かっているペア）
+      svg += `<line x1="${pos1X}" y1="${yTop - 8}" x2="${pos1X}" y2="${yBot + 8}" stroke="#64748b" stroke-width="2" stroke-dasharray="3 3"/>`;
+      svg += `<circle cx="${pos1X}" cy="${yTop}" r="5" fill="#0284c7"/>`;
+      svg += `<circle cx="${pos1X}" cy="${yBot}" r="5" fill="#d97706"/>`;
+      svg += `<text x="${pos1X}" y="${yTop - 15}" text-anchor="middle" font-size="14" font-weight="800" fill="#0369a1">${top1}</text>`;
+      svg += `<text x="${pos1X}" y="${yBot + 24}" text-anchor="middle" font-size="14" font-weight="800" fill="#b45309">${bot1}</text>`;
+
+      // 点2（求めたい？のペア）
+      svg += `<line x1="${pos2X}" y1="${yTop - 8}" x2="${pos2X}" y2="${yBot + 8}" stroke="#10b981" stroke-width="2" stroke-dasharray="3 3"/>`;
+      svg += `<circle cx="${pos2X}" cy="${yTop}" r="6" fill="${top2 === '？' ? '#10b981' : '#0284c7'}"/>`;
+      svg += `<circle cx="${pos2X}" cy="${yBot}" r="6" fill="${bot2 === '？' ? '#10b981' : '#d97706'}"/>`;
+      svg += `<text x="${pos2X}" y="${yTop - 15}" text-anchor="middle" font-size="${top2 === '？' ? 17 : 14}" font-weight="800" fill="${top2 === '？' ? '#059669' : '#0369a1'}">${top2}</text>`;
+      svg += `<text x="${pos2X}" y="${yBot + 24}" text-anchor="middle" font-size="${bot2 === '？' ? 17 : 14}" font-weight="800" fill="${bot2 === '？' ? '#059669' : '#b45309'}">${bot2}</text>`;
+
+      svg += `</svg>`;
+      document.getElementById('quiz-diagram').innerHTML = svg;
+    }
+
+    function chooseQuizOp(selectedOp) {
+      const q = quizData[currentQuizIdx];
+      const fb = document.getElementById('quiz-step2-feedback');
+      fb.classList.remove('hidden');
+
+      if (selectedOp === q.op) {
+        playTone('click');
+        step2Passed = true;
+        fb.className = 'rounded-2xl p-3.5 text-sm font-bold bg-emerald-50 border border-emerald-200 text-emerald-800 pop-in';
+        fb.innerHTML = `✨ せいかい！バッチリ式をえらべたね。つぎは計算してみよう！`;
+
+        // ボタンの強調
+        document.getElementById(`quiz-btn-${selectedOp}`).classList.add('border-emerald-500', 'bg-emerald-50');
+        const other = selectedOp === 'mul' ? 'div' : 'mul';
+        document.getElementById(`quiz-btn-${other}`).classList.remove('border-emerald-500', 'bg-emerald-50');
+
+        // Step3を表示
+        const step3 = document.getElementById('quiz-step3-area');
+        step3.classList.remove('hidden');
+
+        const opSym = q.op === 'mul' ? '×' : '÷';
+        document.getElementById('quiz-selected-eq').innerHTML =
+          `${fracHTML(q.a, q.b, 'text-sky-600')} ${opSym} ${fracHTML(q.c, q.d, 'text-amber-600')}`;
+
+        // 途中式ガイド
+        const guideEl = document.getElementById('quiz-calc-guide');
+        if (q.op === 'div') {
+          guideEl.innerHTML = `💡 わり算はひっくり返してかけ算にしよう： ${fracHTML(q.a, q.b, 'text-sky-700', 'frac-sm')} × ${fracHTML(q.d, q.c, 'text-emerald-700', 'frac-sm')} （ななめに約分できるかチェックしてね！）`;
+        } else {
+          guideEl.innerHTML = `💡 分母どうし・分子どうしをかけよう！かける前に「ななめ」や「たて」に約分すると計算ミスがへるよ！`;
+        }
+      } else {
+        playTone('hint');
+        fb.className = 'rounded-2xl p-3.5 text-sm font-bold bg-amber-50 border border-amber-200 text-amber-900 pop-in';
+        fb.innerHTML = `🤔 おしい！もう一回考えてみよう。<br>${q.hintWrongOp}`;
+      }
+    }
+
+    function checkQuizAnswer() {
+      const q = quizData[currentQuizIdx];
+      const uNum = parseInt(document.getElementById('quiz-ans-num').value, 10);
+      const uDen = parseInt(document.getElementById('quiz-ans-den').value, 10);
+      const fb = document.getElementById('quiz-step3-feedback');
+      fb.classList.remove('hidden');
+
+      if (!uNum || !uDen || uNum <= 0 || uDen <= 0) {
+        playTone('hint');
+        fb.className = 'rounded-2xl p-4 text-sm font-bold bg-amber-50 border border-amber-200 text-amber-900';
+        fb.innerHTML = '分子と分母の両方に、1以上の数字を入れてね！（整数のときは分母に「1」を入れてね）';
+        return;
+      }
+
+      // 正解の計算
+      const rawN = q.op === 'mul' ? q.a * q.c : q.a * q.d;
+      const rawD = q.op === 'mul' ? q.b * q.d : q.b * q.c;
+      const g = gcd(rawN, rawD);
+      const ansN = rawN / g;
+      const ansD = rawD / g;
+
+      // 値が合っているか判定（約分前かどうかも判定）
+      if (uNum * ansD === uDen * ansN) {
+        const userG = gcd(uNum, uDen);
+        if (userG > 1) {
+          // 計算は合っているが約分忘れ！
+          playTone('hint');
+          fb.className = 'rounded-2xl p-4 text-sm font-bold bg-sky-50 border border-sky-200 text-sky-900 pop-in';
+          fb.innerHTML = `👏 すごい！計算はバッチリ合っているよ！<br>あとひと息！上下をどちらも <span class="text-indigo-700 underline">${userG}</span> でわって約分してみよう！`;
+        } else {
+          // 完全正解！
+          playTone('success');
+          fireConfetti();
+          solvedSet.add(currentQuizIdx);
+          document.getElementById('quiz-score').textContent = solvedSet.size;
+
+          fb.className = 'rounded-2xl p-4 text-sm font-bold bg-emerald-50 border-2 border-emerald-300 text-emerald-900 pop-in';
+          fb.innerHTML = `🎉 大せいかい！！答えは ${fracHTML(ansN, ansD, 'text-emerald-700')} ${q.unit} ${mixedHintHTML(ansN, ansD)} だね！<br>図で考えて、式も計算もカンペキにできたよ！`;
+          document.getElementById('quiz-next-wrap').classList.remove('hidden');
+
+          // 上部ボタンの星マーク更新
+          const selBtns = document.querySelectorAll('#quiz-selector button');
+          if (selBtns[currentQuizIdx]) selBtns[currentQuizIdx].textContent = '★';
+        }
+      } else {
+        playTone('hint');
+        fb.className = 'rounded-2xl p-4 text-sm font-bold bg-rose-50 border border-rose-200 text-rose-900 pop-in';
+        if (q.op === 'div') {
+          fb.innerHTML = `🤔 計算をもういちど見直してみよう！<br>わり算は後ろの分数をひっくり返して、分子は <span class="underline">${q.a} × ${q.d}</span>、分母は <span class="underline">${q.b} × ${q.c}</span> になるよ！`;
+        } else {
+          fb.innerHTML = `🤔 計算をもういちど見直してみよう！<br>かけ算は分子どうし（<span class="underline">${q.a} × ${q.c}</span>）、分母どうし（<span class="underline">${q.b} × ${q.d}</span>）をかけるよ！`;
+        }
+      }
+    }
+
+    // ==========================================
+    // 6. モード4：じゆう実験室（サンドボックス）
+    // ==========================================
+    function setLabOp(op) {
+      playTone('click');
+      state.lab.op = op;
+      renderLab();
+    }
+
+    function renderLab() {
+      const a = Math.max(1, Math.min(20, parseInt(document.getElementById('lab-a').value, 10) || 1));
+      const b = Math.max(1, Math.min(20, parseInt(document.getElementById('lab-b').value, 10) || 1));
+      const c = Math.max(1, Math.min(20, parseInt(document.getElementById('lab-c').value, 10) || 1));
+      const d = Math.max(1, Math.min(20, parseInt(document.getElementById('lab-d').value, 10) || 1));
+      const op = state.lab.op;
+
+      const btnMul = document.getElementById('lab-op-mul');
+      const btnDiv = document.getElementById('lab-op-div');
+      if (op === 'mul') {
+        btnMul.className = 'btn-push w-14 h-12 rounded-2xl font-extrabold text-2xl border-2 transition bg-indigo-600 border-indigo-600 text-white shadow-sm';
+        btnDiv.className = 'btn-push w-14 h-12 rounded-2xl font-extrabold text-2xl border-2 transition bg-white border-slate-200 text-slate-500';
+      } else {
+        btnDiv.className = 'btn-push w-14 h-12 rounded-2xl font-extrabold text-2xl border-2 transition bg-indigo-600 border-indigo-600 text-white shadow-sm';
+        btnMul.className = 'btn-push w-14 h-12 rounded-2xl font-extrabold text-2xl border-2 transition bg-white border-slate-200 text-slate-500';
+      }
+
+      // 途中式計算
+      const multN1 = a, multD1 = b;
+      const multN2 = (op === 'mul') ? c : d;
+      const multD2 = (op === 'mul') ? d : c;
+
+      const rawN = multN1 * multN2;
+      const rawD = multD1 * multD2;
+      const g = gcd(rawN, rawD);
+      const redN = rawN / g;
+      const redD = rawD / g;
+
+      // ななめ約分・たて約分のチェック
+      const gCross1 = gcd(multN1, multD2);
+      const gCross2 = gcd(multN2, multD1);
+
+      let stepsHTML = '';
+      if (op === 'div') {
+        stepsHTML += `
+          <div class="bg-slate-50 rounded-2xl p-3 border border-slate-200">
+            <div class="text-[11px] font-extrabold text-indigo-600 mb-1">ステップ1：ひっくり返してかけ算にする</div>
+            <div class="text-center font-extrabold text-slate-800">
+              ${fracHTML(a, b, 'text-sky-600')} ÷ ${fracHTML(c, d, 'text-amber-600')} ＝ ${fracHTML(multN1, multD1, 'text-sky-600')} × ${fracHTML(multN2, multD2, 'text-emerald-600')}
+            </div>
+          </div>
+        `;
+      }
+
+      if (gCross1 > 1 || gCross2 > 1) {
+        stepsHTML += `
+          <div class="bg-sky-50 rounded-2xl p-3 border border-sky-200">
+            <div class="text-[11px] font-extrabold text-sky-700 mb-1">ステップ${op === 'div' ? 2 : 1}：かける前に「ななめ約分」するとラク！</div>
+            <div class="text-xs font-bold text-sky-900">
+              ${gCross1 > 1 ? `・左上の ${multN1} と右下の ${multD2} を <strong>${gCross1}</strong> でわれるよ！<br>` : ''}
+              ${gCross2 > 1 ? `・右上の ${multN2} と左下の ${multD1} を <strong>${gCross2}</strong> でわれるよ！` : ''}
+            </div>
+          </div>
+        `;
+      }
+
+      stepsHTML += `
+        <div class="bg-emerald-50 rounded-2xl p-3.5 border-2 border-emerald-200">
+          <div class="text-[11px] font-extrabold text-emerald-700 mb-1">こたえ</div>
+          <div class="text-center">
+            ${fracHTML(rawN, rawD, 'text-slate-600')}
+            ${g > 1 ? `<span class="mx-2 font-extrabold text-emerald-600">➔（${g}で約分）➔</span>` : '<span class="mx-2 font-extrabold text-slate-400">＝</span>'}
+            ${fracHTML(redN, redD, 'text-emerald-700', 'frac-lg')}
+          </div>
+          <div class="text-center text-xs font-bold text-emerald-800 mt-1">${mixedHintHTML(rawN, rawD)}</div>
+        </div>
+      `;
+      document.getElementById('lab-steps').innerHTML = stepsHTML;
+
+      // 元の数との大きさ比較
+      const origVal = a / b;
+      const ansVal = redN / redD;
+      const secondVal = c / d;
+      let cmpMsg = '';
+      if (Math.abs(ansVal - origVal) < 1e-9) {
+        cmpMsg = `💡 答えははじめの数（${a}/${b}）と同じ大きさになったよ！`;
+      } else if (ansVal > origVal) {
+        cmpMsg = op === 'mul'
+          ? `💡 1より大きい数（${c}/${d}）をかけたから、答えははじめの数（${a}/${b}）より<strong>大きく</strong>なったよ！`
+          : `💡 1より小さい数（${c}/${d}）でわったから、答えははじめの数（${a}/${b}）より<strong>大きく</strong>なったよ！`;
+      } else {
+        cmpMsg = op === 'mul'
+          ? `💡 1より小さい数（${c}/${d}）をかけたから、答えははじめの数（${a}/${b}）より<strong>小さく</strong>なったよ！`
+          : `💡 1より大きい数（${c}/${d}）でわったから、答えははじめの数（${a}/${b}）より<strong>小さく</strong>なったよ！`;
+      }
+      document.getElementById('lab-compare-note').innerHTML = cmpMsg;
+
+      // ビジュアル比較棒グラフ（SVG）
+      const W = 480, H = 220;
+      const startX = 95, maxW = 340;
+      const maxScaleVal = Math.max(1, origVal, ansVal) * 1.15;
+      const wOrig = (origVal / maxScaleVal) * maxW;
+      const wAns = (ansVal / maxScaleVal) * maxW;
+      const wOne = (1 / maxScaleVal) * maxW;
+
+      let svg = `<svg viewBox="0 0 ${W} ${H}" class="w-full h-auto select-none">`;
+
+      // 1の基準ライン
+      svg += `<line x1="${startX + wOne}" y1="22" x2="${startX + wOne}" y2="185" stroke="#0f172a" stroke-width="2" stroke-dasharray="5 4"/>`;
+      svg += `<text x="${startX + wOne}" y="204" text-anchor="middle" font-size="13" font-weight="800" fill="#0f172a">1</text>`;
+
+      // 0の基準ライン
+      svg += `<line x1="${startX}" y1="22" x2="${startX}" y2="185" stroke="#64748b" stroke-width="2"/>`;
+      svg += `<text x="${startX}" y="204" text-anchor="middle" font-size="13" font-weight="700" fill="#64748b">0</text>`;
+
+      // はじめの数バー
+      svg += `<text x="${startX - 10}" y="70" text-anchor="end" font-size="13" font-weight="800" fill="#0369a1">はじめの数</text>`;
+      svg += `<rect x="${startX}" y="44" width="${Math.max(4, wOrig)}" height="42" fill="#38bdf8" rx="8"/>`;
+      svg += `<text x="${startX + wOrig + 8}" y="70" font-size="14" font-weight="800" fill="#0369a1">${a}/${b}</text>`;
+
+      // 計算後の答えバー
+      svg += `<text x="${startX - 10}" y="146" text-anchor="end" font-size="13" font-weight="800" fill="#059669">計算の答え</text>`;
+      svg += `<rect x="${startX}" y="120" width="${Math.max(4, wAns)}" height="42" fill="#10b981" rx="8"/>`;
+      svg += `<text x="${startX + wAns + 8}" y="146" font-size="14" font-weight="800" fill="#059669">${redD === 1 ? redN : `${redN}/${redD}`}</text>`;
+
+      svg += `</svg>`;
+      document.getElementById('lab-svg-container').innerHTML = svg;
+    }
+
+    // 初期表示
+    window.addEventListener('DOMContentLoaded', () => {
+      switchTab('mul');
+    });
+  </script>
+</body>
+</html>

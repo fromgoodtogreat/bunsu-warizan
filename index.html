@@ -704,6 +704,168 @@
       }
     }
 
+    function setMulStep(step) {
+      playTone('click');
+      state.mul.step = step;
+      renderMul();
+    }
+
+    function renderMul() {
+      const { a, b, c, d, step } = state.mul;
+
+      // 数値表示の更新
+      document.getElementById('mul-a-disp').textContent = a;
+      document.getElementById('mul-b-disp').textContent = b;
+      document.getElementById('mul-c-disp').textContent = c;
+      document.getElementById('mul-d-disp').textContent = d;
+      document.getElementById('mul-a-txt').textContent = a;
+      document.getElementById('mul-b-txt').textContent = b;
+      document.getElementById('mul-c-txt').textContent = c;
+      document.getElementById('mul-d-txt').textContent = d;
+
+      // ストーリー更新
+      document.getElementById('mul-story').innerHTML =
+        `1dL で ${fracHTML(a, b, 'text-sky-600')} m² ぬれるペンキがあります。${fracHTML(c, d, 'text-amber-600')} dL 使うと、何 m² ぬれるかな？`;
+
+      // ステップボタンの見た目更新
+      [1, 2, 3].forEach(s => {
+        const btn = document.getElementById(`mul-step-${s}`);
+        if (!btn) return;
+        if (step === s) {
+          btn.className = 'mul-step-btn btn-push py-2.5 px-2 rounded-xl text-xs font-extrabold border-2 transition bg-indigo-600 border-indigo-600 text-white shadow-sm';
+        } else {
+          btn.className = 'mul-step-btn btn-push py-2.5 px-2 rounded-xl text-xs font-extrabold border-2 transition bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100';
+        }
+      });
+
+      // 計算結果と約分
+      const rawN = a * c;
+      const rawD = b * d;
+      const g = gcd(rawN, rawD);
+      const redN = rawN / g;
+      const redD = rawD / g;
+
+      // 式と解説の更新
+      let eqHTML = `${fracHTML(a, b, 'text-sky-600', 'frac-lg')} <span class="mx-1 font-extrabold">×</span> ${fracHTML(c, d, 'text-amber-600', 'frac-lg')}`;
+      let expHTML = '';
+
+      if (step === 1) {
+        eqHTML += ` <span class="mx-1 text-slate-400">➔ まず 1dL分（${fracHTML(a, b, 'text-sky-600', 'frac-sm')} m²）</span>`;
+        expHTML = `1m² の正方形をたてに <span class="text-sky-700">${b}等分</span> して、下から <span class="text-sky-700">${a}こ分</span> ぬったのが 1dL でぬれる面積だよ！`;
+      } else if (step === 2) {
+        eqHTML += ` <span class="mx-1 text-slate-400">➔ よこに ${d}等分して ${c}こ分</span>`;
+        expHTML = `こんどはペンキの量（${fracHTML(c, d, 'text-amber-700', 'frac-sm')} dL）を見るよ。よこに <span class="text-amber-700">${d}等分</span> して、左から <span class="text-amber-700">${c}こ分</span> のオレンジ枠に注目しよう！`;
+      } else {
+        eqHTML += ` <span class="mx-1">＝</span> ${fracHTML(rawN, rawD, 'text-emerald-600', 'frac-lg')}`;
+        if (g > 1) {
+          eqHTML += ` <span class="mx-1 text-slate-400">＝</span> ${fracHTML(redN, redD, 'text-indigo-700', 'frac-lg')}`;
+        }
+        expHTML = `1m² の中はぜんぶで <strong>${b} × ${d} ＝ ${rawD}マス</strong> に分かれて、色が重なったのは <strong>${a} × ${c} ＝ ${rawN}マス</strong>！だから分母どうし・分子どうしをかけるんだね！ ${mixedHintHTML(rawN, rawD)}`;
+      }
+      document.getElementById('mul-equation-box').innerHTML = eqHTML;
+      document.getElementById('mul-explain').innerHTML = expHTML;
+
+      // 面積図SVGの描画（仮分数でもはみ出さないよう自動拡張）
+      const tilesY = Math.ceil(a / b);
+      const tilesX = Math.ceil(c / d);
+      const padL = 54, padT = 36, padR = 24, padB = 48;
+      const maxGridSize = 310;
+      const tileSize = Math.min(maxGridSize / tilesX, maxGridSize / tilesY);
+      const gridW = tileSize * tilesX;
+      const gridH = tileSize * tilesY;
+      const W = padL + gridW + padR;
+      const H = padT + gridH + padB;
+
+      const cellW = tileSize / d;
+      const cellH = tileSize / b;
+      const totalRows = tilesY * b;
+      const totalCols = tilesX * d;
+
+      let svg = `<svg viewBox="0 0 ${W} ${H}" class="w-full h-full max-h-[420px] select-none">`;
+
+      // 背景の白タイル
+      svg += `<rect x="${padL}" y="${padT}" width="${gridW}" height="${gridH}" fill="#ffffff" stroke="#cbd5e1" stroke-width="1"/>`;
+
+      // Step 1以上：たてにb等分して下からa行分を水色で塗る（1dL分＝左からd列＝1タイル幅、または全体幅で表現）
+      // 1dLでぬれる面積（a/b m²）は高さ a*cellH、幅は c/d の範囲と重なるよう tilesX 全体または1タイル幅に薄く敷く
+      const paintH = a * cellH;
+      const paintY = padT + gridH - paintH;
+      if (step >= 1) {
+        const blueW = (step === 1) ? tileSize : Math.max(tileSize, c * cellW);
+        svg += `<rect x="${padL}" y="${paintY}" width="${blueW}" height="${paintH}" fill="#7dd3fc" fill-opacity="${step === 3 ? '0.45' : '0.75'}"/>`;
+      }
+
+      // Step 3：重なった a × c マスを緑色で塗りつぶす
+      if (step === 3) {
+        svg += `<rect x="${padL}" y="${paintY}" width="${c * cellW}" height="${paintH}" fill="#34d399" fill-opacity="0.88"/>`;
+      }
+
+      // たての分割線（b等分）
+      for (let r = 1; r < totalRows; r++) {
+        const y = padT + gridH - r * cellH;
+        const isTileEdge = (r % b === 0);
+        if (!isTileEdge) {
+          svg += `<line x1="${padL}" y1="${y}" x2="${padL + gridW}" y2="${y}" stroke="#64748b" stroke-width="1.2" stroke-dasharray="3 2"/>`;
+        }
+      }
+
+      // Step 2以上：よこの分割線（d等分）
+      if (step >= 2) {
+        for (let col = 1; col < totalCols; col++) {
+          const x = padL + col * cellW;
+          const isTileEdge = (col % d === 0);
+          if (!isTileEdge) {
+            svg += `<line x1="${x}" y1="${padT}" x2="${x}" y2="${padT + gridH}" stroke="#64748b" stroke-width="1.2" stroke-dasharray="3 2"/>`;
+          }
+        }
+      }
+
+      // 各 1m² タイルの太い黒枠
+      for (let ty = 0; ty < tilesY; ty++) {
+        for (let tx = 0; tx < tilesX; tx++) {
+          const x = padL + tx * tileSize;
+          const y = padT + gridH - (ty + 1) * tileSize;
+          svg += `<rect x="${x}" y="${y}" width="${tileSize}" height="${tileSize}" fill="none" stroke="#1e293b" stroke-width="3"/>`;
+        }
+      }
+
+      // Step 2以上：左からc列分の範囲をオレンジ枠で強調
+      if (step >= 2) {
+        svg += `<rect x="${padL}" y="${padT}" width="${c * cellW}" height="${gridH}" fill="none" stroke="#f59e0b" stroke-width="3.5" rx="2"/>`;
+      }
+
+      // 左側ラベル（たて：a/b m²）
+      svg += `<text x="${padL - 8}" y="${paintY + paintH / 2 + 5}" text-anchor="end" font-size="14" font-weight="800" fill="#0284c7">${a}/${b} m²</text>`;
+
+      // 下側ラベル（よこ：c/d dL と 1dL目盛り）
+      if (step >= 2) {
+        svg += `<text x="${padL + (c * cellW) / 2}" y="${padT + gridH + 22}" text-anchor="middle" font-size="14" font-weight="800" fill="#d97706">${c}/${d} dL</text>`;
+      }
+      svg += `<text x="${padL + tileSize}" y="${padT + gridH + 40}" text-anchor="middle" font-size="12" font-weight="800" fill="#1e293b">1dL</text>`;
+
+      // Step 3：マス数ラベルを中央にバッジ表示
+      if (step === 3) {
+        const badgeX = padL + (c * cellW) / 2;
+        const badgeY = paintY + paintH / 2;
+        svg += `<rect x="${badgeX - 42}" y="${badgeY - 15}" width="84" height="30" rx="15" fill="#065f46" fill-opacity="0.9"/>`;
+        svg += `<text x="${badgeX}" y="${badgeY + 5}" text-anchor="middle" font-size="13" font-weight="800" fill="#ffffff">${rawN} / ${rawD} m²</text>`;
+      }
+
+      // 上部の補足ラベル
+      svg += `<text x="${padL + gridW / 2}" y="22" text-anchor="middle" font-size="12" font-weight="800" fill="#475569">1m²あたり ${step >= 2 ? `${b * d}マス` : `${b}等分`}（黒枠＝1m²）</text>`;
+
+      svg += `</svg>`;
+      document.getElementById('mul-svg-container').innerHTML = svg;
+
+      // 下部の補足テキスト
+      const noteEl = document.getElementById('mul-legend-note');
+      if (noteEl) {
+        noteEl.textContent = (tilesX > 1 || tilesY > 1)
+          ? `1より大きい分数だから、1m²の黒枠タイルを ${tilesX * tilesY}まい 並べて表示しているよ！`
+          : '太い黒枠がちょうど「1m²」の大きさだよ！';
+      }
+    }
+
     // ==========================================
     // 4. モード2：わり算のヒミツ（2つの意味）
     // ==========================================
@@ -989,6 +1151,7 @@
       const barY = 70, barH = 72;
 
       let svg = `<svg viewBox="0 0 ${W} ${H}" class="w-full h-auto select-none">`;
+      svg += `<defs><marker id="arrow-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#d97706"/></marker></defs>`;
 
       // 上のバー（面積のイメージ）
       // まず元の c/d dL分の枠（うすい水色）
@@ -1047,6 +1210,88 @@
         svg += `<path d="M ${x1} ${axisY + 42} Q ${(x1 + x2) / 2} ${axisY + 76} ${x2} ${axisY + 42}" fill="none" stroke="#059669" stroke-width="2.5"/>`;
         svg += `<text x="${(x1 + x2) / 2}" y="${axisY + 75}" text-anchor="middle" font-size="13" font-weight="800" fill="#059669">× ${d} で 1dL になる！</text>`;
       }
+
+      svg += `</svg>`;
+      document.getElementById('div-svg-container').innerHTML = svg;
+    }
+
+    function renderDivMeasureSVG(a, b, c, d, common) {
+      const W = 500, H = 290;
+      const startX = 48, maxBarW = 404;
+      const commonDen = lcm(b, d);
+      const eqA = a * (commonDen / b);
+      const eqC = c * (commonDen / d);
+
+      // 横幅の基準（最低でも1L、または a/b や c/d が1を超える場合はそれに合わせる）
+      const maxVal = Math.max(1, a / b, c / d);
+      const scaleW = maxBarW / maxVal;
+      const juiceW = (a / b) * scaleW;
+      const cupW = (c / d) * scaleW;
+
+      const topY = 54, barH = 58;
+      const botY = 152;
+
+      let svg = `<svg viewBox="0 0 ${W} ${H}" class="w-full h-auto select-none">`;
+
+      // 上段ラベル＆ぜんぶのジュース（青いバー）
+      svg += `<text x="${startX}" y="${topY - 12}" font-size="13" font-weight="800" fill="#0369a1">ぜんぶのジュース：${a}/${b} L ${common ? `（＝ ${eqA}/${commonDen} L）` : ''}</text>`;
+      svg += `<rect x="${startX}" y="${topY}" width="${juiceW}" height="${barH}" fill="#38bdf8" stroke="#0284c7" stroke-width="2.5" rx="8"/>`;
+
+      // 下段ラベル＆コップ1ぱいずつのブロック（オレンジ）
+      const fullCups = Math.floor(eqA / eqC);
+      const remUnits = eqA % eqC;
+      const gAns = gcd(eqA, eqC);
+      const ansTxt = (eqC / gAns === 1) ? `${eqA / gAns}ばい` : `${eqA / gAns}/${eqC / gAns}ばい`;
+
+      svg += `<text x="${startX}" y="${botY - 12}" font-size="13" font-weight="800" fill="#b45309">1ぱい ${c}/${d} L ${common ? `（＝ ${eqC}/${commonDen} L）` : ''} ずつ分けると ➔ ${ansTxt}！</text>`;
+
+      // まるごと入るコップ
+      for (let i = 0; i < fullCups; i++) {
+        const x = startX + i * cupW;
+        svg += `<rect x="${x + 1.5}" y="${botY}" width="${Math.max(4, cupW - 3)}" height="${barH}" fill="#fbbf24" stroke="#d97706" stroke-width="2.5" rx="8"/>`;
+        if (cupW >= 36) {
+          svg += `<text x="${x + cupW / 2}" y="${botY + barH / 2 + 5}" text-anchor="middle" font-size="12" font-weight="800" fill="#78350f">${i + 1}ばい目</text>`;
+        }
+      }
+
+      // 端数がある場合（半端ブロック＋点線で1ぱい分の枠）
+      if (remUnits > 0) {
+        const x = startX + fullCups * cupW;
+        const remW = (remUnits / eqC) * cupW;
+        // 1ぱい分の点線枠
+        svg += `<rect x="${x + 1.5}" y="${botY}" width="${Math.max(4, cupW - 3)}" height="${barH}" fill="#fffbeb" stroke="#d97706" stroke-width="2" stroke-dasharray="4 3" rx="8"/>`;
+        // 実際に注げる分
+        svg += `<rect x="${x + 1.5}" y="${botY}" width="${Math.max(3, remW - 3)}" height="${barH}" fill="#fcd34d" stroke="#d97706" stroke-width="2" rx="6"/>`;
+        if (remW >= 28) {
+          const gRem = gcd(remUnits, eqC);
+          svg += `<text x="${x + remW / 2}" y="${botY + barH / 2 + 5}" text-anchor="middle" font-size="11" font-weight="800" fill="#92400e">${remUnits / gRem}/${eqC / gRem}</text>`;
+        }
+      }
+
+      // 通分ONのとき：commonDen の細かい目盛り線を上下のバーに重ねる
+      if (common) {
+        const tickStepW = scaleW / commonDen;
+        const maxTicks = Math.ceil(maxVal * commonDen);
+        for (let t = 1; t <= maxTicks; t++) {
+          const tx = startX + t * tickStepW;
+          if (tx <= startX + juiceW + 0.5) {
+            svg += `<line x1="${tx}" y1="${topY}" x2="${tx}" y2="${topY + barH}" stroke="#ffffff" stroke-width="1.5" stroke-opacity="0.85"/>`;
+          }
+          if (tx <= startX + Math.max(juiceW, cupW) + 0.5) {
+            svg += `<line x1="${tx}" y1="${botY}" x2="${tx}" y2="${botY + barH}" stroke="#92400e" stroke-width="1.2" stroke-dasharray="3 2" stroke-opacity="0.65"/>`;
+          }
+        }
+      }
+
+      // 下の数直線（0 と 1L の基準）
+      const axisY = 242;
+      svg += `<line x1="${startX}" y1="${axisY}" x2="${startX + maxBarW}" y2="${axisY}" stroke="#475569" stroke-width="2.5" stroke-linecap="round"/>`;
+      svg += `<line x1="${startX}" y1="${axisY - 8}" x2="${startX}" y2="${axisY + 8}" stroke="#475569" stroke-width="2.5"/>`;
+      svg += `<text x="${startX}" y="${axisY + 24}" text-anchor="middle" font-size="12" font-weight="800" fill="#64748b">0</text>`;
+
+      const oneX = startX + scaleW;
+      svg += `<line x1="${oneX}" y1="${topY - 4}" x2="${oneX}" y2="${axisY + 10}" stroke="#0f172a" stroke-width="2" stroke-dasharray="5 4"/>`;
+      svg += `<text x="${oneX}" y="${axisY + 26}" text-anchor="middle" font-size="13" font-weight="800" fill="#0f172a">1L</text>`;
 
       svg += `</svg>`;
       document.getElementById('div-svg-container').innerHTML = svg;
